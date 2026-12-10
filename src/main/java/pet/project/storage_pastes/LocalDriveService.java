@@ -6,7 +6,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -45,6 +44,18 @@ public class LocalDriveService {
         try{
            return Files.readString(path);
         } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public void deletePasteFromDrive(String pasteHash) {
+        String fileName = pasteHash + ".txt";
+
+        Path path = Paths.get(pathToLocalDrive, fileName).normalize();
+
+        try{
+            Files.delete(path);
+        }catch (IOException e) {
             throw new RuntimeException(e);
         }
     }
