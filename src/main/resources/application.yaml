@@ -6,8 +6,9 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/postgres
     username: postgres
-    password: 787898
+    password: "787898"
     driver-class-name: org.postgresql.Driver
+
   jpa:
     show-sql: true
     properties:
@@ -16,26 +17,29 @@ spring:
 
   data:
     redis:
-      data:
-        redis:
-          host: localhost
-          port: 6379
+      host: localhost
+      port: 6379
+
   storage:
     local_drive:
-      path: E:\Pastebin_storage\
+      path: "E:\\Pastebin_storage\\"
 
   mail:
     host: smtp.gmail.com
-    port: 587
+    port:  465
     username: nikitalazurcenko@gmail.com
-    password: emdg ktel sger lncu
+    password: jszm lfwu chnm dymn
     properties:
       mail:
         smtp:
           auth: true
-          starttls:
+          ssl:
             enable: true
+          socketFactory:
+            port: 465
+            class: javax.net.ssl.SSLSocketFactory
+            fallback: false
 
-  logging:
-    level:
-      root: INFO
+logging:
+  level:
+    root: INFO
