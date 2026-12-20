@@ -20,8 +20,7 @@ public class PasteCreateMapper implements Mapper<Paste, PasteCreateDto> {
                 .createdAt(LocalDateTime.now())
                 .deletedAt(Expiration.fromDescription(pasteCreateDto.getExpiration()).getExpirationDate())
                 .access(Access.valueOf(pasteCreateDto.getAccess().toUpperCase()))
-                .twoFactorAuthentication(TwoFactorAuthentication
-                        .valueOf(pasteCreateDto.getTwoFactorAuthentication().toUpperCase()).isEnabled())
+                .twoFactorAuthentication(pasteCreateDto.getAccess().equals(Access.UNLISTED.getDisplayName()))
                 .title(pasteCreateDto.getTitle())
                 .build();
     }

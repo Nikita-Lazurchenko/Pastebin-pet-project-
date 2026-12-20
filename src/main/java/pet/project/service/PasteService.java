@@ -116,4 +116,22 @@ public class PasteService {
         log.info("Expired pastes were cleared");
     }
 
+    @Transactional
+    public List<PasteViewDto> getPublicPastes(int pageNumber, int pageSize) {
+        List<Paste> pastes = pasteRepository.getPublicPastes(pageNumber, pageSize);
+
+        return pastes.stream()
+                .map(pasteViewMapper::mapFrom)
+                .toList();
+    }
+
+    @Transactional
+    public List<PasteViewDto> getAuthorPastes(Long userId, int pageNumber, int pageSize) {
+        List<Paste> pastes = pasteRepository.getAuthorPastes(userId, pageNumber, pageSize);
+
+        return pastes.stream()
+                .map(pasteViewMapper::mapFrom)
+                .toList();
+    }
+
 }

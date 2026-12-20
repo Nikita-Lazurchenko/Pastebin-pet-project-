@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import pet.project.database.entity.Access;
 import pet.project.database.entity.Paste;
 
 import java.sql.PreparedStatement;
@@ -79,5 +80,27 @@ public class PasteRepository{
                 return hashes.size();
             }
         });
+    }
+
+    @Transactional(readOnly = true)
+    public List<Paste> getPublicPastes(int pageNumber, int pageSize) {
+        String jpql = "SELECT p FROM Paste p WHERE p.access = :access ORDER BY p.createdAt DESC";
+
+        return entityManager.createQuery(jpql,Paste.class)
+                .setParameter("access", Access.PUBLIC)
+                .setFirstResult(pageNumber * pageSize)
+                .setMaxResults(pageSize)
+                .getResultList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Paste> getAuthorPastes(Long userId, int pageNumber, int pageSize) {
+        String jpql = "SELECT p FROM Paste p WHERE p.user.id = :userId ORDER BY p.createdAt DESC";
+
+        return entityManager.createQuery(jpql,Paste.class)
+                .setParameter("userId", userId)
+                .setFirstResult(pageNumber * pageSize)
+                .setMaxResults(pageSize)
+                .getResultList();
     }
 }
