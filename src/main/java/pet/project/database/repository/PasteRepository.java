@@ -8,10 +8,12 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import pet.project.database.entity.Access;
 import pet.project.database.entity.Paste;
+import pet.project.dto.CachedPasteDto;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -103,4 +105,45 @@ public class PasteRepository{
                 .setMaxResults(pageSize)
                 .getResultList();
     }
+
+    @Transactional(readOnly = true)
+    public List<CachedPasteDto> findTopPopularPastes(int limit) {
+        String selectTopSql = """
+            SELECT p.id, p.paste_hash, p.category, p.tags, p.expiration,
+                   p.access, p.created_at, p.deleted_at,
+                   p.title, p.views, u.rating, u.id AS user_id, u.username
+            FROM pastebin.pastes p
+            JOIN pastebin.users u ON u.id = p.user_id
+            WHERE u.rating > 7
+              AND p.access != 'PRIVATE'
+              AND (p.deleted_at IS NULL OR p.deleted_at > NOW())
+            ORDER BY u.rating DESC, p.views DESC, p.created_at DESC
+            LIMIT ?
+            """;
+
+        return jdbcTemplate.query(
+                selectTopSql,
+                (rs, rowNum) -> {
+                    OffsetDateTime createdAt = rs.getObject("created_at", OffsetDateTime.class);
+                    OffsetDateTime deletedAt = rs.getObject("deleted_at", OffsetDateTime.class);
+                    return new CachedPasteDto(
+                            rs.getLong("id"),
+                            rs.getString("paste_hash"),
+                            rs.getString("category"),
+                            rs.getString("tags"),
+                            rs.getString("expiration"),
+                            rs.getString("access"),
+                            createdAt != null ? createdAt.toInstant() : null,
+                            deletedAt != null ? deletedAt.toInstant() : null,
+                            rs.getString("title"),
+                            rs.getLong("views"),
+                            rs.getDouble("rating"),
+                            rs.getLong("user_id"),
+                            rs.getString("username")
+                    );
+                },
+                limit
+        );
+    }
+
 }
