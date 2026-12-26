@@ -8,30 +8,36 @@
 <body>
 <div class="container">
     <div class="auth-card">
-        <h2 class="section-title">Подтверждение входа</h2>
+        <h2 class="section-title" th:text="${token != null} ? 'Подтверждение входа' : 'Восстановление доступа'">Восстановление доступа</h2>
 
-        <form th:action="@{/login/ott}" method="post">
-            <div class="settings-grid">
-                <div class="setting-item">
-                    <label for="token">Токен авторизации</label>
-                    <input type="text"
-                           id="token"
-                           name="token"
-                           placeholder="Введите токен из консоли"
-                           required>
-                </div>
-            </div>
+        <p th:if="${message != null}" th:text="${message}" style="margin-bottom: 16px;"></p>
 
+        <form th:if="${token != null}" id="ottTokenForm" th:action="@{/login/ott}" method="post">
+            <p style="margin-bottom: 16px;">Ссылка получена. Нажмите кнопку, чтобы войти и задать новый пароль.</p>
+            <input type="hidden" name="token" th:value="${token}">
             <div class="submit-section">
-                <button type="submit" class="btn-publish">
-                    Подтвердить
-                </button>
-                <p class="auth-footer">
-                    Не пришел токен? <a th:href="@{/ott/generate}">Запросить заново</a>
-                </p>
+                <button type="submit" class="btn-publish">Подтвердить вход</button>
             </div>
         </form>
+
+        <p th:if="${token == null}" style="margin-bottom: 16px;">
+            Проверьте почту, указанную при регистрации. Ссылка из письма действует ограниченное время и может быть использована только один раз.
+        </p>
+
+        <p class="auth-footer">
+            <a th:href="@{/login/forgot-password}">Запросить новую ссылку</a>
+            &nbsp;|&nbsp;
+            <a th:href="@{/login}">Вернуться к входу</a>
+        </p>
     </div>
 </div>
+<script th:if="${token != null}">
+    document.addEventListener('DOMContentLoaded', function () {
+        var form = document.getElementById('ottTokenForm');
+        if (form) {
+            form.submit();
+        }
+    });
+</script>
 </body>
 </html>

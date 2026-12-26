@@ -103,8 +103,14 @@ public class CachedPasteService {
             return Optional.empty();
         }
 
-        String json = stringRedisTemplate.opsForValue()
-                .get(PASTE_PAYLOAD_PREFIX + pasteHash);
+        String json;
+        try {
+            json = stringRedisTemplate.opsForValue()
+                    .get(PASTE_PAYLOAD_PREFIX + pasteHash);
+        } catch (RuntimeException e) {
+            log.warn("Could not read paste {} from Redis cache: {}", pasteHash, e.getMessage());
+            return Optional.empty();
+        }
         if (json == null) {
             return Optional.empty();
         }

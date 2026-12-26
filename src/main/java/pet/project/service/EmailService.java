@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -20,8 +19,7 @@ public class EmailService {
     @Value("${spring.mail.username}")
     private String fromEmail;
 
-    @Async
-    public void sendMessage(String toEmail, String subject, String text) {
+    public boolean sendMessage(String toEmail, String subject, String text) {
         try {
             SimpleMailMessage message = new SimpleMailMessage();
             message.setFrom(fromEmail);
@@ -31,13 +29,14 @@ public class EmailService {
 
             mailSender.send(message);
             log.info("Сообщение успешно отправлено на email: {}", toEmail);
+            return true;
         } catch (Exception e) {
-            log.error("Не удалось отправить асинхронное письмо на email: {}", toEmail, e);
+            log.error("Не удалось отправить письмо на email: {}", toEmail, e);
+            return false;
         }
     }
 
-    @Async 
-    public void sendHtmlMessage(String toEmail, String subject, String htmlText) {
+    public boolean sendHtmlMessage(String toEmail, String subject, String htmlText) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -49,8 +48,10 @@ public class EmailService {
 
             mailSender.send(message);
             log.info("HTML сообщение успешно отправлено на email: {}", toEmail);
+            return true;
         } catch (Exception e) {
             log.error("Не удалось отправить HTML письмо на email: {}", toEmail, e);
+            return false;
         }
     }
 }

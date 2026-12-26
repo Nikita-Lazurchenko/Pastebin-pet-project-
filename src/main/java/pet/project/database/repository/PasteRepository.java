@@ -13,7 +13,7 @@ import pet.project.dto.CachedPasteDto;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,10 +38,12 @@ public class PasteRepository{
 
     @Transactional
     public Optional<Paste> findByHash(String hash){
-        return Optional.ofNullable(entityManager.createQuery(
+        return entityManager.createQuery(
                 "SELECT p FROM Paste p WHERE p.pasteHash = :hash", Paste.class)
                 .setParameter("hash",hash)
-                .getSingleResult());
+                .getResultList()
+                .stream()
+                .findFirst();
     }
 
     @Transactional
@@ -86,10 +88,11 @@ public class PasteRepository{
 
     @Transactional(readOnly = true)
     public List<Paste> getPublicPastes(int pageNumber, int pageSize) {
-        String jpql = "SELECT p FROM Paste p WHERE p.access = :access ORDER BY p.createdAt DESC";
+        String jpql = "SELECT p FROM Paste p WHERE p.access = :access AND p.deletedAt > :now ORDER BY p.createdAt DESC";
 
         return entityManager.createQuery(jpql,Paste.class)
                 .setParameter("access", Access.PUBLIC)
+                .setParameter("now", LocalDateTime.now())
                 .setFirstResult(pageNumber * pageSize)
                 .setMaxResults(pageSize)
                 .getResultList();
@@ -97,10 +100,11 @@ public class PasteRepository{
 
     @Transactional(readOnly = true)
     public List<Paste> getAuthorPastes(Long userId, int pageNumber, int pageSize) {
-        String jpql = "SELECT p FROM Paste p WHERE p.user.id = :userId ORDER BY p.createdAt DESC";
+        String jpql = "SELECT p FROM Paste p WHERE p.user.id = :userId AND p.deletedAt > :now ORDER BY p.createdAt DESC";
 
         return entityManager.createQuery(jpql,Paste.class)
                 .setParameter("userId", userId)
+                .setParameter("now", LocalDateTime.now())
                 .setFirstResult(pageNumber * pageSize)
                 .setMaxResults(pageSize)
                 .getResultList();
@@ -109,7 +113,7 @@ public class PasteRepository{
     @Transactional(readOnly = true)
     public List<CachedPasteDto> findTopPopularPastes(int limit) {
         String selectTopSql = """
-            SELECT p.id, p.paste_hash, p.category, p.tags, p.expiration,
+            SELECT p.id, p.paste_hash, p.category, array_to_string(p.tags, ', ') AS tags, p.expiration,
                    p.access, p.created_at, p.deleted_at,
                    p.title, p.views, u.rating, u.id AS user_id, u.username
             FROM pastebin.pastes p
@@ -124,8 +128,9 @@ public class PasteRepository{
         return jdbcTemplate.query(
                 selectTopSql,
                 (rs, rowNum) -> {
-                    OffsetDateTime createdAt = rs.getObject("created_at", OffsetDateTime.class);
-                    OffsetDateTime deletedAt = rs.getObject("deleted_at", OffsetDateTime.class);
+                    LocalDateTime createdAt = rs.getObject("created_at", LocalDateTime.class);
+                    LocalDateTime deletedAt = rs.getObject("deleted_at", LocalDateTime.class);
+                    ZoneId zone = ZoneId.systemDefault();
                     return new CachedPasteDto(
                             rs.getLong("id"),
                             rs.getString("paste_hash"),
@@ -133,8 +138,8 @@ public class PasteRepository{
                             rs.getString("tags"),
                             rs.getString("expiration"),
                             rs.getString("access"),
-                            createdAt != null ? createdAt.toInstant() : null,
-                            deletedAt != null ? deletedAt.toInstant() : null,
+                            createdAt != null ? createdAt.atZone(zone).toInstant() : null,
+                            deletedAt != null ? deletedAt.atZone(zone).toInstant() : null,
                             rs.getString("title"),
                             rs.getLong("views"),
                             rs.getDouble("rating"),

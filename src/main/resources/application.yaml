@@ -1,13 +1,26 @@
 spring:
   application:
     name: Pastebin
-    url: http://localhost:8080
+    url: ${APP_URL:http://localhost:8080}
+
+  config:
+    import: optional:file:.env[.properties]
+
+  task:
+    scheduling:
+      pool:
+        size: ${SCHEDULING_POOL_SIZE:3}
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/postgres
-    username: postgres
-    password: "787898"
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/postgres}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+
+  sql:
+    init:
+      mode: ${SQL_INIT_MODE:always}
+      schema-locations: classpath:sql/script.sql
 
   jpa:
     show-sql: true
@@ -17,29 +30,26 @@ spring:
 
   data:
     redis:
-      host: localhost
-      port: 6379
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
 
   storage:
     local_drive:
-      path: "E:\\Pastebin_storage\\"
+      path: ${STORAGE_LOCAL_PATH:./storage}
 
   mail:
-    host: smtp.gmail.com
-    port:  465
-    username: nikitalazurcenko@gmail.com
-    password: jszm lfwu chnm dymn
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
     properties:
       mail:
         smtp:
           auth: true
           ssl:
             enable: true
-          socketFactory:
-            port: 465
-            class: javax.net.ssl.SSLSocketFactory
-            fallback: false
+            trust: smtp.gmail.com
 
 logging:
   level:
-    root: INFO
+    root: ${LOG_LEVEL_ROOT:INFO}

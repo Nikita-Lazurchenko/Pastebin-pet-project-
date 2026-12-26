@@ -28,11 +28,19 @@ public enum Expiration{
             .collect(Collectors.toMap(Expiration::getDescription, e -> e));
 
     public static Expiration fromDescription(String description) {
-        return DESCRIPTION_MAP.getOrDefault(description, NEVER);
+        Expiration expiration = description == null ? null : DESCRIPTION_MAP.get(description);
+        if (expiration == null) {
+            throw new IllegalArgumentException("Unknown expiration: " + description);
+        }
+        return expiration;
     }
 
     public LocalDateTime getExpirationDate() {
-        return this.expirationStrategy.apply(LocalDateTime.now());
+        return getExpirationDate(LocalDateTime.now());
+    }
+
+    public LocalDateTime getExpirationDate(LocalDateTime baseTime) {
+        return this.expirationStrategy.apply(baseTime);
     }
 
     public static List<String> getDescriptions() {

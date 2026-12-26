@@ -33,6 +33,7 @@ public class SecurityConfig {
                 .oneTimeTokenLogin((ott) -> ott
                         .loginPage("/login/ott")
                         .tokenGenerationSuccessHandler(ottHandler)
+                        .showDefaultSubmitPage(false)
                         .defaultSuccessUrl("/login/change-password", true)
                 )
                 .authorizeHttpRequests((authorize) -> authorize

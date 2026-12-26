@@ -43,9 +43,27 @@ public class UserRepository {
                 .findFirst();
     }
 
+    @Transactional(readOnly = true)
+    public boolean existsByUsername(String username) {
+        return entityManager.createQuery(
+                        "SELECT COUNT(u) FROM User u WHERE u.username = :username",
+                        Long.class)
+                .setParameter("username", username)
+                .getSingleResult() > 0;
+    }
+
+    @Transactional(readOnly = true)
+    public boolean existsByEmail(String email) {
+        return entityManager.createQuery(
+                        "SELECT COUNT(u) FROM User u WHERE u.email = :email",
+                        Long.class)
+                .setParameter("email", email)
+                .getSingleResult() > 0;
+    }
+
     @Transactional
-    public void updateUserPassword(String username, String newPassword) {
-        entityManager.createQuery("UPDATE User SET password = :password WHERE username = :username")
+    public int updateUserPassword(String username, String newPassword) {
+        return entityManager.createQuery("UPDATE User SET password = :password WHERE username = :username")
                 .setParameter("password", newPassword)
                 .setParameter("username", username)
                 .executeUpdate();
