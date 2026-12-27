@@ -24,16 +24,12 @@ CREATE TABLE IF NOT EXISTS pastebin.pastes(
     two_factor_authentication BOOLEAN NOT NULL,
     title VARCHAR(128) NOT NULL,
     views BIGINT DEFAULT 0,
-    user_id BIGINT NOT NULL REFERENCES pastebin.users(id) ON DELETE CASCADE
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE
 );
 
--- Раньше внешний ключ был объявлен без схемы и в существующей БД мог ссылаться
--- на чужую таблицу users из public. Пересоздаём его явно на pastebin.users.
-ALTER TABLE pastebin.pastes DROP CONSTRAINT IF EXISTS pastes_user_id_fkey;
-ALTER TABLE pastebin.pastes
-    ADD CONSTRAINT pastes_user_id_fkey
-    FOREIGN KEY (user_id) REFERENCES pastebin.users(id) ON DELETE CASCADE;
+CREATE INDEX idx_pastes_tags ON pastebin.pastes USING GIN (tags);
+CREATE INDEX idx_pastes_user_id ON pastebin.pastes(user_id);
+CREATE INDEX idx_pastes_created_at ON pastebin.pastes(created_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_pastes_tags ON pastebin.pastes USING GIN (tags);
-CREATE INDEX IF NOT EXISTS idx_pastes_user_id ON pastebin.pastes(user_id);
-CREATE INDEX IF NOT EXISTS idx_pastes_created_at ON pastebin.pastes(created_at DESC);
+DROP TABLE  postgres.pastebin.pastes;
+DROP TABLE  postgres.pastebin.users;

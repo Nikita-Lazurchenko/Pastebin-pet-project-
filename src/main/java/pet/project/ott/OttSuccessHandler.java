@@ -31,19 +31,13 @@ public class OttSuccessHandler implements OneTimeTokenGenerationSuccessHandler{
                 .path("/login/ott")
                 .queryParam("token", oneTimeToken.getTokenValue())
                 .toUriString();
-        log.info("Password recovery link generated for user {}", oneTimeToken.getUsername());
+        log.info("Magic link: {}", magicLink);
 
         User user = userRepository.findUserByUsername(oneTimeToken.getUsername()).orElseThrow();
 
-        String subject = "Восстановление пароля Pastebin";
-        String text = ("Для восстановления пароля перейдите по ссылке:\n%s\n\n" +
-                "Если вы не запрашивали восстановление пароля, просто проигнорируйте это письмо.")
-                .formatted(magicLink);
-        boolean sent = emailService.sendMessage(user.getEmail(), subject, text);
-        if (!sent) {
-            response.sendRedirect("/login/ott?error=true");
-            return;
-        }
+        String subject = "Password recovery token";
+        String text = "Click here: %s".formatted(magicLink);
+        emailService.sendMessage(user.getEmail(), subject, text);
 
         response.sendRedirect("/login/ott?sent=true");
     }

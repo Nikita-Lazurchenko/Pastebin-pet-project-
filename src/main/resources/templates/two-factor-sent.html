@@ -23,7 +23,7 @@
             </div>
             <ul class="nav-links">
                 <li><a href="/">Home</a></li>
-                <li><a href="/#public-pastes">Publications</a></li>
+                <li><a href="/public-pastes/0">Publications</a></li>
                 <li><a href="#">About</a></li>
                 <li><a href="#">Developer portfolio</a></li>
                 <li><a href="https://github.com/Nikita-Lazurchenko">GitHub</a></li>
@@ -45,13 +45,13 @@
             <i class='bx bx-paper-plane'></i>
         </div>
 
-        <h1 class="message-title" th:text="${error != null} ? 'Не удалось отправить письмо' : 'Ссылка отправлена!'">Ссылка отправлена!</h1>
-
-        <p class="message-text" th:if="${error != null}" th:text="${error}" style="color:#b91c1c; font-weight:600;"></p>
+        <h1 class="message-title">Ссылка отправлена!</h1>
 
         <p class="message-text">
             Эта паста защищена двухфакторной аутентификацией.
-            Мы отправили одноразовую ссылку для подтверждения доступа на email вашей учётной записи.
+            Мы отправили одноразовую ссылку для подтверждения доступа на ваш Email:
+            <br>
+            <span class="email-highlight">lazurchenko.nik@mail.ru</span>.
             <br><br>
             Пожалуйста, проверьте ваш почтовый ящик (включая папку «Спам») и перейдите по ссылке.
         </p>

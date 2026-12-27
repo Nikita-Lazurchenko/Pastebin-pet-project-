@@ -10,34 +10,29 @@
   <div class="auth-card">
     <h2 class="section-title">Registration</h2>
     <form id="registrationForm" th:action="@{/registration}" method="post" th:object="${user}">
-      <div th:if="${#fields.hasGlobalErrors()}" style="color:#e74c3c; margin-bottom:12px;">
-        <p th:each="err : ${#fields.globalErrors()}" th:text="${err}"></p>
-      </div>
       <div class="settings-grid">
         <div class="setting-item">
           <label for="first_name">Firstname</label>
           <input type="text" id="first_name" placeholder="Ivan" required th:field="*{firstname}">
-          <span class="error-msg" th:errors="*{firstname}"></span>
         </div>
         <div class="setting-item">
           <label for="last_name">Lastname</label>
           <input type="text" id="last_name" placeholder="Ivanov" required th:field="*{lastname}">
-          <span class="error-msg" th:errors="*{lastname}"></span>
         </div>
         <div class="setting-item">
           <label for="username">Username</label>
           <input type="text" id="username" placeholder="1van_333" required th:field="*{username}">
-          <span class="error-msg" id="usernameError" th:errors="*{username}"></span>
+          <span class="error-msg" id="usernameError"></span>
         </div>
         <div class="setting-item">
           <label for="email">Email</label>
           <input type="email" id="email" placeholder="example@mail.com" required th:field="*{email}">
-          <span class="error-msg" id="emailError" th:errors="*{email}"></span>
+          <span class="error-msg" id="emailError"></span>
         </div>
         <div class="setting-item">
           <label for="password">Password</label>
           <input type="password" id="password" placeholder="••••••••" required th:field="*{password}">
-          <span class="error-msg" id="passwordError" th:errors="*{password}"></span>
+          <span class="error-msg" id="passwordError"></span>
         </div>
         <div class="setting-item">
           <label for="confirm-password">Confirm password</label>

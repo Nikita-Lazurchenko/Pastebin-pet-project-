@@ -41,38 +41,4 @@ document.addEventListener("DOMContentLoaded", () => {
             nav.classList.remove("active");
         }
     });
-
-    const copyButton = document.getElementById("copyPasteBtn");
-    const pasteArea = document.querySelector(".paste-view .paste-area");
-    if (copyButton && pasteArea) {
-        const copyLabel = copyButton.querySelector("span");
-        copyButton.addEventListener("click", async () => {
-            let copied = false;
-            try {
-                if (navigator.clipboard && window.isSecureContext) {
-                    await navigator.clipboard.writeText(pasteArea.value);
-                    copied = true;
-                }
-            } catch (e) {
-                copied = false;
-            }
-
-            if (!copied) {
-                try {
-                    pasteArea.focus();
-                    pasteArea.select();
-                    copied = document.execCommand("copy");
-                } catch (e) {
-                    copied = false;
-                }
-            }
-
-            if (copyLabel) {
-                copyLabel.textContent = copied ? "Copied!" : "Copy failed";
-                window.setTimeout(() => {
-                    copyLabel.textContent = "Copy";
-                }, 1500);
-            }
-        });
-    }
 });

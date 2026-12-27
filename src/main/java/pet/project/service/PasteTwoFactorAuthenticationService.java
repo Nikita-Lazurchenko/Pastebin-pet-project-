@@ -22,21 +22,11 @@ public class PasteTwoFactorAuthenticationService {
     private final StringRedisTemplate stringRedisTemplate;
     private final EmailService emailService;
 
-    public boolean sendLinkToEmail(String pasteHash, String email) {
-        if (email == null || email.isBlank()) {
-            log.error("Cannot send 2FA link for paste {}: recipient email is empty", pasteHash);
-            return false;
-        }
-
+    public void sendLinkToEmail(String pasteHash, String email) {
         String hashTwoFactorAuthentication = generateTwoFactorAuthenticationHash();
 
         String redisKey = "2fa:" + pasteHash + ":" + email;
-        try {
-            stringRedisTemplate.opsForValue().set(redisKey, hashTwoFactorAuthentication, Duration.ofMinutes(3));
-        } catch (RuntimeException e) {
-            log.error("Could not store 2FA token in Redis for paste {}", pasteHash, e);
-            return false;
-        }
+        stringRedisTemplate.opsForValue().set(redisKey, hashTwoFactorAuthentication, Duration.ofMinutes(3));
 
         String link = String.format("%s/%s/2fa/%s", baseUrl, pasteHash, hashTwoFactorAuthentication);
 
@@ -50,33 +40,12 @@ public class PasteTwoFactorAuthenticationService {
                 link, link
         );
 
-        boolean sent = false;
-        try {
-            sent = emailService.sendHtmlMessage(email, subject, htmlContent);
-        } catch (RuntimeException e) {
-            log.error("Could not send 2FA email for paste {}", pasteHash, e);
-        }
-
-        if (!sent) {
-            try {
-                stringRedisTemplate.delete(redisKey);
-            } catch (RuntimeException e) {
-                log.warn("Could not remove unused 2FA token from Redis for paste {}", pasteHash, e);
-            }
-            return false;
-        }
-        return true;
+        emailService.sendHtmlMessage(email, subject, htmlContent);
     }
 
     public Boolean checkHashTwoFactorAuthentication(String pasteHash, String hashTwoFactorAuthentication, String email) {
         String redisKey = "2fa:" + pasteHash + ":" + email;
-        String hashFromRedis;
-        try {
-            hashFromRedis = stringRedisTemplate.opsForValue().get(redisKey);
-        } catch (RuntimeException e) {
-            log.error("Could not read 2FA token from Redis for paste {}", pasteHash, e);
-            return false;
-        }
+        String hashFromRedis = stringRedisTemplate.opsForValue().get(redisKey);
 
         if (hashFromRedis != null && hashFromRedis.equals(hashTwoFactorAuthentication)) {
             stringRedisTemplate.delete(redisKey);

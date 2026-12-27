@@ -41,25 +41,14 @@ public class UserService implements UserDetailsService {
         return userRepository.findUserByUsername(username).orElseThrow(() -> new UserNotFoundException(username));
     }
 
-    public boolean usernameExists(String username) {
-        return userRepository.existsByUsername(username);
-    }
-
-    public boolean emailExists(String email) {
-        return userRepository.existsByEmail(email);
-    }
-
     public void updateUserPassword(String username, String newPassword) {
 
         newPassword = passwordEncoder.encode(newPassword);
 
         try{
-            int updated = userRepository.updateUserPassword(username, newPassword);
-            if (updated != 1) {
-                throw new IllegalStateException("Expected to update one user, updated: " + updated);
-            }
+            userRepository.updateUserPassword(username, newPassword);
         }catch (RuntimeException e){
-            log.error("Password update failed for user: {}", username, e);
+            log.error("Password update failed for user: {}", username);
 
             throw new UserUpdatePasswordException();
         }

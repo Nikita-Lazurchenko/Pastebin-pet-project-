@@ -6,7 +6,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -23,18 +22,14 @@ public class LocalDriveService {
 
     public String uploadPasteToDrive(String paste) {
         String pasteHash = generatorHash.getHash();
-        Path path = resolvePastePath(pasteHash);
+        String fileName = pasteHash + ".txt";
+
+        Path path = Paths.get(pathToLocalDrive, fileName).normalize();
 
         try {
-            Files.createDirectories(path.getParent());
-            Files.writeString(path, paste, StandardCharsets.UTF_8);
-        } catch (IOException | RuntimeException e) {
+            Files.writeString(path, paste);
+        } catch (IOException e) {
             log.error("Error writing file to local disk: {}", e.getMessage(), e);
-            try {
-                Files.deleteIfExists(path);
-            } catch (IOException cleanupError) {
-                log.warn("Could not clean up partially written paste file {}", path, cleanupError);
-            }
             throw new RuntimeException("Failed to save paste", e);
         }
 
@@ -42,44 +37,26 @@ public class LocalDriveService {
     }
 
     public String downloadPasteFromDrive(String pasteHash) {
-        Path path = resolvePastePath(pasteHash);
+        String fileName = pasteHash + ".txt";
 
-        try {
-            return Files.readString(path, StandardCharsets.UTF_8);
+        Path path = Paths.get(pathToLocalDrive, fileName).normalize();
+
+        try{
+           return Files.readString(path);
         } catch (IOException e) {
-            log.error("Error reading paste file {}", path, e);
-            throw new RuntimeException("Failed to read paste", e);
+            throw new RuntimeException(e);
         }
     }
 
-    /**
-     * Удаление идемпотентно: отсутствие файла не является ошибкой,
-     * чтобы повторная очистка или откат не ломали транзакцию.
-     */
     public void deletePasteFromDrive(String pasteHash) {
-        Path path = resolvePastePath(pasteHash);
+        String fileName = pasteHash + ".txt";
 
-        try {
-            if (!Files.deleteIfExists(path)) {
-                log.debug("Paste file already absent: {}", path);
-            }
-        } catch (IOException e) {
-            log.error("Error deleting paste file {}", path, e);
-            throw new RuntimeException("Failed to delete paste file", e);
-        }
-    }
+        Path path = Paths.get(pathToLocalDrive, fileName).normalize();
 
-    private Path resolvePastePath(String pasteHash) {
-        if (pasteHash == null || pasteHash.isBlank()
-                || pasteHash.contains("/") || pasteHash.contains("\\") || pasteHash.contains("..")) {
-            throw new IllegalArgumentException("Invalid paste hash");
+        try{
+            Files.delete(path);
+        }catch (IOException e) {
+            throw new RuntimeException(e);
         }
-
-        Path baseDirectory = Paths.get(pathToLocalDrive).toAbsolutePath().normalize();
-        Path path = baseDirectory.resolve(pasteHash + ".txt").normalize();
-        if (!path.startsWith(baseDirectory)) {
-            throw new IllegalArgumentException("Invalid paste path");
-        }
-        return path;
     }
 }
