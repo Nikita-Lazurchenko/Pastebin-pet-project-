@@ -17,27 +17,28 @@ public class SmtpEmailSender {
 
     private final JavaMailSender mailSender;
     private final String fromEmail;
+    private final EmailTemplateRenderer templateRenderer;
 
     public SmtpEmailSender(JavaMailSender mailSender,
-                           @Value("${spring.mail.username}") String fromEmail) {
+                           @Value("${spring.mail.username}") String fromEmail,
+                           EmailTemplateRenderer templateRenderer) {
         this.mailSender = mailSender;
         this.fromEmail = fromEmail;
+        this.templateRenderer = templateRenderer;
     }
 
     public void send(EmailRequestedEvent event) {
+        RenderedEmail email = templateRenderer.render(event);
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setFrom(fromEmail);
             helper.setTo(event.recipient());
-            helper.setSubject(event.subject());
-            if (event.htmlBody() == null || event.htmlBody().isBlank()) {
-                helper.setText(event.textBody(), false);
-            } else {
-                helper.setText(event.textBody(), event.htmlBody());
-            }
+            helper.setSubject(email.subject());
+            helper.setText(email.textBody(), email.htmlBody());
             mailSender.send(message);
-            log.info("Email event {} sent to {}", event.eventId(), event.recipient());
+            log.info("Email event {} of type {} sent to {}",
+                    event.eventId(), event.type(), event.recipient());
         } catch (MessagingException | MailException e) {
             throw new EmailDeliveryException("Could not send email event " + event.eventId(), e);
         }

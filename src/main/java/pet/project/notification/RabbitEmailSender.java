@@ -15,16 +15,13 @@ public class RabbitEmailSender implements EmailSender {
     private final RabbitTemplate rabbitTemplate;
 
     @Override
-    public boolean sendMessage(String toEmail, String subject, String text) {
-        return publish(EmailRequestedEvent.create(
-                EmailType.PASSWORD_RESET, toEmail, subject, text, null));
+    public boolean sendPasswordResetEmail(String toEmail, String resetLink) {
+        return publish(EmailRequestedEvent.create(EmailType.PASSWORD_RESET, toEmail, resetLink));
     }
 
     @Override
-    public boolean sendHtmlMessage(String toEmail, String subject, String htmlText) {
-        String plainText = htmlToPlainText(htmlText);
-        return publish(EmailRequestedEvent.create(
-                EmailType.PASTE_ACCESS, toEmail, subject, plainText, htmlText));
+    public boolean sendPasteAccessEmail(String toEmail, String confirmationLink) {
+        return publish(EmailRequestedEvent.create(EmailType.PASTE_ACCESS, toEmail, confirmationLink));
     }
 
     private boolean publish(EmailRequestedEvent event) {
@@ -39,20 +36,5 @@ public class RabbitEmailSender implements EmailSender {
                     event.type(), event.recipient(), e);
             return false;
         }
-    }
-
-    private String htmlToPlainText(String html) {
-        String plain = html
-                .replaceAll("(?i)<br\\s*/?>", "\n")
-                .replaceAll("(?i)</p>", "\n")
-                .replaceAll("<[^>]+>", " ")
-                .replace("&nbsp;", " ")
-                .replace("&laquo;", "«")
-                .replace("&raquo;", "»")
-                .replace("&amp;", "&")
-                .replaceAll("[ \\t]+", " ")
-                .replaceAll("\\n\\s+", "\n")
-                .trim();
-        return plain.isBlank() ? "Подтверждение доступа к пасте" : plain;
     }
 }

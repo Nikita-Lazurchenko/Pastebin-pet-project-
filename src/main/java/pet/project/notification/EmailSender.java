@@ -5,6 +5,6 @@ package pet.project.notification;
  * а фактическую доставку выполняет notification-service.
  */
 public interface EmailSender {
-    boolean sendMessage(String toEmail, String subject, String text);
-    boolean sendHtmlMessage(String toEmail, String subject, String htmlText);
+    boolean sendPasswordResetEmail(String toEmail, String resetLink);
+    boolean sendPasteAccessEmail(String toEmail, String confirmationLink);
 }

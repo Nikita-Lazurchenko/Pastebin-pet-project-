@@ -9,12 +9,10 @@ public record EmailRequestedEvent(
         int schemaVersion,
         EmailType type,
         String recipient,
-        String subject,
-        String textBody,
-        String htmlBody,
+        String actionUrl,
         Instant occurredAt
 ) {
-    public static final int CURRENT_SCHEMA_VERSION = 1;
+    public static final int CURRENT_SCHEMA_VERSION = 2;
 
     public EmailRequestedEvent {
         Objects.requireNonNull(eventId, "eventId must not be null");
@@ -25,30 +23,19 @@ public record EmailRequestedEvent(
         if (recipient == null || recipient.isBlank()) {
             throw new IllegalArgumentException("recipient must not be blank");
         }
-        if (subject == null || subject.isBlank()) {
-            throw new IllegalArgumentException("subject must not be blank");
-        }
-        if (textBody == null || textBody.isBlank()) {
-            throw new IllegalArgumentException("textBody must not be blank");
+        if (actionUrl == null || actionUrl.isBlank()) {
+            throw new IllegalArgumentException("actionUrl must not be blank");
         }
         Objects.requireNonNull(occurredAt, "occurredAt must not be null");
     }
 
-    public static EmailRequestedEvent create(
-            EmailType type,
-            String recipient,
-            String subject,
-            String textBody,
-            String htmlBody
-    ) {
+    public static EmailRequestedEvent create(EmailType type, String recipient, String actionUrl) {
         return new EmailRequestedEvent(
                 UUID.randomUUID(),
                 CURRENT_SCHEMA_VERSION,
                 type,
                 recipient,
-                subject,
-                textBody,
-                htmlBody,
+                actionUrl,
                 Instant.now()
         );
     }

@@ -41,19 +41,9 @@ public class PasteTwoFactorAuthenticationService {
 
         String link = String.format("%s/%s/2fa/%s", baseUrl, pasteHash, hashTwoFactorAuthentication);
 
-        String subject = "Подтверждение доступа к пасте";
-        String htmlContent = String.format(
-                "<h3>Двухфакторная аутентификация</h3>" +
-                        "<p>Вы получили это письмо, так как запросили доступ к защищенной пасте.</p>" +
-                        "<p>Для подтверждения входа перейдите по ссылке (ссылка действительна 3 минуты):</p>" +
-                        "<a href='%s' style='display:inline-block; background:#007bff; color:#fff; padding:10px 20px; text-decoration:none; border-radius:5px;'>Подтвердить вход</a>" +
-                        "<br/><br/><small>Если ссылка не работает, скопируйте её: %s</small>",
-                link, link
-        );
-
         boolean sent = false;
         try {
-            sent = emailSender.sendHtmlMessage(email, subject, htmlContent);
+            sent = emailSender.sendPasteAccessEmail(email, link);
         } catch (RuntimeException e) {
             log.error("Could not send 2FA email for paste {}", pasteHash, e);
         }

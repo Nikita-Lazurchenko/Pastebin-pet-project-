@@ -195,7 +195,7 @@ class WebFlowIntegrationTest {
     @Test
     @DisplayName("UNLISTED-паста подтверждается письмом на email текущего пользователя, токен одноразовый")
     void unlistedPasteTwoFactorUsesCurrentUserEmail() throws Exception {
-        when(emailSender.sendHtmlMessage(anyString(), anyString(), anyString())).thenReturn(true);
+        when(emailSender.sendPasteAccessEmail(anyString(), anyString())).thenReturn(true);
         String username = unique("unlisted");
         String email = username + "@example.com";
         MockHttpSession session = registerAndLogin(username, email, "secret123");
@@ -209,9 +209,9 @@ class WebFlowIntegrationTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/" + hash + "/two-factor-sent"));
 
-        org.mockito.ArgumentCaptor<String> htmlCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(emailSender).sendHtmlMessage(eq(email), anyString(), htmlCaptor.capture());
-        Matcher matcher = TOKEN_PATTERN.matcher(htmlCaptor.getValue());
+        org.mockito.ArgumentCaptor<String> linkCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(emailSender).sendPasteAccessEmail(eq(email), linkCaptor.capture());
+        Matcher matcher = TOKEN_PATTERN.matcher(linkCaptor.getValue());
         assertTrue(matcher.find(), "В письме должна быть ссылка с токеном");
         String token = matcher.group(1);
 
@@ -234,7 +234,7 @@ class WebFlowIntegrationTest {
     @Test
     @DisplayName("Восстановление пароля: письмо ведёт на кастомную страницу, пароль меняется только при совпадении подтверждения")
     void passwordRecoveryFlow() throws Exception {
-        when(emailSender.sendMessage(anyString(), anyString(), anyString())).thenReturn(true);
+        when(emailSender.sendPasswordResetEmail(anyString(), anyString())).thenReturn(true);
         String username = unique("reset");
         String email = username + "@example.com";
         register(username, email, "oldpass123");
@@ -243,9 +243,9 @@ class WebFlowIntegrationTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login/ott?sent=true"));
 
-        org.mockito.ArgumentCaptor<String> textCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(emailSender).sendMessage(eq(email), anyString(), textCaptor.capture());
-        Matcher tokenMatcher = Pattern.compile("token=([^&\\s]+)").matcher(textCaptor.getValue());
+        org.mockito.ArgumentCaptor<String> linkCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(emailSender).sendPasswordResetEmail(eq(email), linkCaptor.capture());
+        Matcher tokenMatcher = Pattern.compile("token=([^&\\s]+)").matcher(linkCaptor.getValue());
         assertTrue(tokenMatcher.find(), "В письме должна быть ссылка с OTT-токеном");
         String token = tokenMatcher.group(1);
 

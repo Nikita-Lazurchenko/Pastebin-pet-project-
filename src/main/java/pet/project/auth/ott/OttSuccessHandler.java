@@ -35,11 +35,7 @@ public class OttSuccessHandler implements OneTimeTokenGenerationSuccessHandler{
 
         User user = userRepository.findUserByUsername(oneTimeToken.getUsername()).orElseThrow();
 
-        String subject = "Восстановление пароля Pastebin";
-        String text = ("Для восстановления пароля перейдите по ссылке:\n%s\n\n" +
-                "Если вы не запрашивали восстановление пароля, просто проигнорируйте это письмо.")
-                .formatted(magicLink);
-        boolean sent = emailSender.sendMessage(user.getEmail(), subject, text);
+        boolean sent = emailSender.sendPasswordResetEmail(user.getEmail(), magicLink);
         if (!sent) {
             response.sendRedirect("/login/ott?error=true");
             return;

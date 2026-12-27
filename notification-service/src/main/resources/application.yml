@@ -11,6 +11,10 @@ spring:
     listener:
       simple:
         default-requeue-rejected: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   mail:
     host: ${MAIL_HOST:smtp.gmail.com}
     port: ${MAIL_PORT:465}
@@ -26,6 +30,15 @@ spring:
             port: ${MAIL_PORT:465}
             class: javax.net.ssl.SSLSocketFactory
             fallback: false
+
+notification:
+  delivery:
+    max-attempts: ${NOTIFICATION_MAX_ATTEMPTS:3}
+    initial-backoff: ${NOTIFICATION_INITIAL_BACKOFF:500ms}
+    multiplier: ${NOTIFICATION_BACKOFF_MULTIPLIER:2.0}
+    max-backoff: ${NOTIFICATION_MAX_BACKOFF:10s}
+  idempotency:
+    ttl-days: ${NOTIFICATION_IDEMPOTENCY_TTL_DAYS:7}
 
 logging:
   level:
