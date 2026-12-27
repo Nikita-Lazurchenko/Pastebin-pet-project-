@@ -6,7 +6,7 @@
         </encoder>
     </appender>
 
-    <logger name="pet.project.service.PasteService" level="OFF"/>
+    <logger name="pet.project.paste.service.PasteService" level="OFF"/>
 
     <root level="INFO">
         <appender-ref ref="CONSOLE" />

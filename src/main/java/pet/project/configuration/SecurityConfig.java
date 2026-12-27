@@ -10,7 +10,7 @@ import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import pet.project.ott.OttSuccessHandler;
+import pet.project.auth.ott.OttSuccessHandler;
 
 @Configuration
 @EnableWebSecurity
