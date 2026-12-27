@@ -2,7 +2,6 @@ package pet.project.auth.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -13,7 +12,6 @@ import pet.project.auth.domain.User;
 import pet.project.auth.repository.UserRepository;
 import pet.project.auth.dto.UserCreateDto;
 import pet.project.auth.exception.UserNotFoundException;
-import pet.project.auth.exception.UserRefreshRatingFailedException;
 import pet.project.auth.exception.UserUpdatePasswordException;
 import pet.project.auth.mapper.UserCreateMapper;
 
@@ -62,17 +60,6 @@ public class UserService implements UserDetailsService {
             log.error("Password update failed for user: {}", username, e);
 
             throw new UserUpdatePasswordException();
-        }
-    }
-
-    @Scheduled(cron = "0 0 0 * * *")
-    public void refreshAllUserRatings(){
-        try{
-            userRepository.refreshAllUserRatings();
-        }catch (Exception e){
-            log.error("User refresh failed: {}",e.getMessage());
-
-            throw new UserRefreshRatingFailedException();
         }
     }
 

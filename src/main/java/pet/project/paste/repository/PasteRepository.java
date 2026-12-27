@@ -99,11 +99,11 @@ public class PasteRepository{
     }
 
     @Transactional(readOnly = true)
-    public List<Paste> getAuthorPastes(Long userId, int pageNumber, int pageSize) {
-        String jpql = "SELECT p FROM Paste p WHERE p.user.id = :userId AND p.deletedAt > :now ORDER BY p.createdAt DESC";
+    public List<Paste> getAuthorPastes(Long authorId, int pageNumber, int pageSize) {
+        String jpql = "SELECT p FROM Paste p WHERE p.authorId = :authorId AND p.deletedAt > :now ORDER BY p.createdAt DESC";
 
         return entityManager.createQuery(jpql,Paste.class)
-                .setParameter("userId", userId)
+                .setParameter("authorId", authorId)
                 .setParameter("now", LocalDateTime.now())
                 .setFirstResult(pageNumber * pageSize)
                 .setMaxResults(pageSize)
@@ -115,13 +115,14 @@ public class PasteRepository{
         String selectTopSql = """
             SELECT p.id, p.paste_hash, p.category, array_to_string(p.tags, ', ') AS tags, p.expiration,
                    p.access, p.created_at, p.deleted_at,
-                   p.title, p.views, u.rating, u.id AS user_id, u.username
+                   p.title, p.views, COALESCE(r.rating, 0.0) AS rating,
+                   p.author_id, p.author_username
             FROM pastebin.pastes p
-            JOIN pastebin.users u ON u.id = p.user_id
-            WHERE u.rating > 7
+            LEFT JOIN pastebin.author_ratings r ON r.user_id = p.author_id
+            WHERE r.rating > 7
               AND p.access != 'PRIVATE'
               AND (p.deleted_at IS NULL OR p.deleted_at > NOW())
-            ORDER BY u.rating DESC, p.views DESC, p.created_at DESC
+            ORDER BY r.rating DESC, p.views DESC, p.created_at DESC
             LIMIT ?
             """;
 
@@ -143,8 +144,8 @@ public class PasteRepository{
                             rs.getString("title"),
                             rs.getLong("views"),
                             rs.getDouble("rating"),
-                            rs.getLong("user_id"),
-                            rs.getString("username")
+                            rs.getLong("author_id"),
+                            rs.getString("author_username")
                     );
                 },
                 limit

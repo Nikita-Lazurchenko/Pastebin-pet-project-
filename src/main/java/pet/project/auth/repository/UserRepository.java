@@ -2,8 +2,6 @@ package pet.project.auth.repository;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import pet.project.auth.domain.User;
@@ -11,12 +9,10 @@ import pet.project.auth.domain.User;
 import java.util.Optional;
 
 
-@Slf4j
 @Repository
 @RequiredArgsConstructor
 public class UserRepository {
     private final EntityManager entityManager;
-    private final JdbcTemplate jdbcTemplate;
 
     @Transactional
     public User save(User user) {
@@ -69,45 +65,4 @@ public class UserRepository {
                 .executeUpdate();
     }
 
-    @Transactional
-    public void refreshAllUserRatings() {
-
-        String sql = """
-         WITH GlobalStats AS (
-             SELECT COALESCE(NULLIF(AVG(views), 0), 1.0) AS avg_all_pastes
-             FROM pastebin.pastes
-         ),
-         UserStats AS (
-             SELECT
-                 user_id,
-                 SUM(views) AS total_views,
-                 AVG(views) AS avg_user_views,
-                 GREATEST(EXTRACT(EPOCH FROM (NOW() - MAX(created_at))) / 86400.0, 0.0) AS days_diff
-             FROM pastebin.pastes
-             GROUP BY user_id
-         ),
-         CalculatedRatings AS (
-             SELECT
-                 u.id AS user_id,
-                 COALESCE(
-                     LEAST(10.0,
-                         LOG10(GREATEST(us.total_views, 0) + 1) *
-                         (1.0 + (us.avg_user_views / gs.avg_all_pastes)) * 0.5 *
-                         EXP(-us.days_diff / 30.0)
-                     ),
-                     0.0
-                 ) AS new_rating
-             FROM pastebin.users u
-             CROSS JOIN GlobalStats gs
-             LEFT JOIN UserStats us ON us.user_id = u.id
-         )
-         UPDATE pastebin.users u
-         SET rating = cr.new_rating
-         FROM CalculatedRatings cr
-         WHERE u.id = cr.user_id
-           AND ABS(COALESCE(u.rating, -1.0) - cr.new_rating) > 0.001;
-        """;
-
-        jdbcTemplate.update(sql);
-    }
 }

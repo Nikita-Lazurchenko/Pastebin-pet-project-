@@ -4,14 +4,12 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import pet.project.auth.domain.User;
 import pet.project.shared.persistence.BaseEntity;
 
 import java.time.LocalDateTime;
 import java.util.Set;
 
 @Data
-@ToString(exclude = {"user"})
 @EqualsAndHashCode(of="pasteHash")
 @Builder
 @NoArgsConstructor
@@ -60,12 +58,9 @@ public class Paste implements BaseEntity<Long>{
     @Column(nullable = false)
     private Long views = 0L;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
+    @Column(name = "author_id", nullable = false)
+    private Long authorId;
 
-    public void setUser(User user){
-        this.user = user;
-        user.getPastes().add(this);
-    }
+    @Column(name = "author_username", nullable = false)
+    private String authorUsername;
 }

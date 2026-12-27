@@ -57,7 +57,7 @@ public class HomeController{
             return "home";
         }
 
-        Paste paste = pasteService.save(pasteCreateDto, user);
+        Paste paste = pasteService.save(pasteCreateDto, user.getId(), user.getUsername());
         return "redirect:/" + paste.getPasteHash();
     }
 

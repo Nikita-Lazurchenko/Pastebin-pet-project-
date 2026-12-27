@@ -28,8 +28,8 @@ public class PasteViewMapper implements Mapper<PasteViewDto, Paste>{
                 .access(paste.getAccess().getDisplayName())
                 .twoFactorAuthentication(paste.getTwoFactorAuthentication())
                 .views(paste.getViews().toString())
-                .userId(paste.getUser().getId())
-                .username(paste.getUser().getUsername())
+                .userId(paste.getAuthorId())
+                .username(paste.getAuthorUsername())
                 .build();
     }
 

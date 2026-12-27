@@ -72,7 +72,7 @@ class WebFlowIntegrationTest {
             redis.delete(redisKeysToClean);
         }
         for (String username : usernamesToClean) {
-            jdbcTemplate.update("DELETE FROM pastebin.pastes WHERE user_id IN (SELECT id FROM pastebin.users WHERE username = ?)", username);
+            jdbcTemplate.update("DELETE FROM pastebin.pastes WHERE author_id IN (SELECT id FROM pastebin.users WHERE username = ?)", username);
             jdbcTemplate.update("DELETE FROM pastebin.users WHERE username = ?", username);
         }
         redisKeysToClean.clear();

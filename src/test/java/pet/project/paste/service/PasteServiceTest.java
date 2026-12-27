@@ -15,7 +15,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pet.project.analytics.service.CachedPasteService;
 import pet.project.paste.domain.Paste;
-import pet.project.auth.domain.User;
 import pet.project.paste.repository.PasteRepository;
 import pet.project.paste.dto.CachedPasteDto;
 import pet.project.paste.dto.PasteCreateDto;
@@ -81,18 +80,17 @@ class PasteServiceTest {
     void save_Success() {
         PasteCreateDto dto = new PasteCreateDto();
         dto.setPaste("hello");
-        User user = User.builder().id(10L).username("alice").build();
         Paste mapped = new Paste();
         when(pasteCreateMapper.mapFrom(dto)).thenReturn(mapped);
         when(pasteContentStore.store("hello")).thenReturn("paste-hash");
         when(pasteRepository.save(mapped)).thenReturn(mapped);
 
-        Paste result = pasteService.save(dto, user);
+        Paste result = pasteService.save(dto, 10L, "alice");
 
         assertSame(mapped, result);
         assertEquals("paste-hash", mapped.getPasteHash());
-        assertSame(user, mapped.getUser());
-        assertTrue(user.getPastes().contains(mapped));
+        assertEquals(10L, mapped.getAuthorId());
+        assertEquals("alice", mapped.getAuthorUsername());
         verify(pasteRepository).save(mapped);
         verify(pasteContentStore, never()).delete(anyString());
     }
@@ -102,13 +100,13 @@ class PasteServiceTest {
     void save_RepositoryFailure_DeletesOrphanFile() {
         PasteCreateDto dto = new PasteCreateDto();
         dto.setPaste("hello");
-        User user = User.builder().id(10L).username("alice").build();
         Paste mapped = new Paste();
         when(pasteCreateMapper.mapFrom(dto)).thenReturn(mapped);
         when(pasteContentStore.store("hello")).thenReturn("paste-hash");
         when(pasteRepository.save(mapped)).thenThrow(new RuntimeException("database is down"));
 
-        RuntimeException exception = assertThrows(RuntimeException.class, () -> pasteService.save(dto, user));
+        RuntimeException exception = assertThrows(RuntimeException.class,
+                () -> pasteService.save(dto, 10L, "alice"));
 
         assertEquals("Could not save paste", exception.getMessage());
         assertEquals("database is down", exception.getCause().getMessage());

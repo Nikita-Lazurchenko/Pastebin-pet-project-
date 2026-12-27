@@ -12,7 +12,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pet.project.analytics.service.CachedPasteService;
 import pet.project.paste.domain.Paste;
-import pet.project.auth.domain.User;
 import pet.project.paste.repository.PasteRepository;
 import pet.project.paste.dto.CachedPasteDto;
 import pet.project.paste.dto.PasteCreateDto;
@@ -43,9 +42,10 @@ public class PasteService {
     private final CachedPasteService cachedPasteService;
 
     @Transactional
-    public Paste save(PasteCreateDto pasteCreateDto, User user) {
+    public Paste save(PasteCreateDto pasteCreateDto, Long authorId, String authorUsername) {
         Paste paste = pasteCreateMapper.mapFrom(pasteCreateDto);
-        paste.setUser(user);
+        paste.setAuthorId(authorId);
+        paste.setAuthorUsername(authorUsername);
 
         String pasteHash = pasteContentStore.store(pasteCreateDto.getPaste());
         paste.setPasteHash(pasteHash);
