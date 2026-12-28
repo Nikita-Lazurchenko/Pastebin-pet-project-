@@ -8,6 +8,13 @@ spring:
     url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/pastebin_auth}
     username: ${AUTH_DB_USERNAME:auth_service}
     password: ${AUTH_DB_PASSWORD:${DB_PASSWORD:}}
+    hikari:
+      # JDBC-реализации Spring Authorization Server (JdbcRegisteredClientRepository,
+      # JdbcOAuth2AuthorizationService, JdbcOAuth2AuthorizationConsentService) обращаются
+      # к таблицам без указания схемы. HikariCP выставляет search_path=auth на каждом соединении
+      # (Connection.setSchema), поэтому OAuth2-таблицы живут в схеме auth рядом с auth.users.
+      # Скрипт sql/auth-schema.sql при этом явно квалифицирует таблицы как auth.*.
+      schema: auth
   sql:
     init:
       mode: always
@@ -28,6 +35,13 @@ spring:
 
 auth:
   issuer: ${AUTH_ISSUER_URI:http://localhost:9000}
+  jwk:
+    # Постоянный RSA-ключ подписи JWT: PKCS12-keystore создаётся при первом старте
+    # и переиспользуется при следующих (kid стабилен). В Docker: /data/auth-jwk.p12 + volume.
+    keystore-path: ${AUTH_JWK_KEYSTORE_PATH:./data/auth-jwk.p12}
+    # Dev-дефолт, не production-секрет: в production задайте AUTH_JWK_KEYSTORE_PASSWORD.
+    keystore-password: ${AUTH_JWK_KEYSTORE_PASSWORD:pastebin-auth-dev-keystore}
+    key-alias: ${AUTH_JWK_KEY_ALIAS:auth-jwk}
   client:
     id: ${AUTH_CLIENT_ID:pastebin-web}
     secret: ${AUTH_CLIENT_SECRET:pastebin-web-secret}

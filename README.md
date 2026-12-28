@@ -28,7 +28,25 @@
 - Redis, RabbitMQ и MinIO (для разработки есть `src/docker-compose.dev.yml`);
 - SMTP-ящик для писем 2FA и восстановления пароля.
 
-## Инфраструктура
+## Быстрый запуск в Docker
+
+Полный стек одной командой из корня проекта:
+
+```powershell
+docker compose up --build -d
+```
+
+Первая сборка компилирует все модули в multi-stage `Dockerfile` и скачивает зависимости, поэтому требует доступа к Maven Central и занимает несколько минут. После запуска:
+
+- приложение — `http://localhost:8080`;
+- auth-service — `http://localhost:9000`;
+- Mailpit (все письма 2FA и сброса пароля) — `http://localhost:8025`.
+
+`paste-service`, PostgreSQL, Redis, RabbitMQ и MinIO доступны только внутри Docker-сети. Full-compose поднимает собственный PostgreSQL с чистыми базами `pastebin_auth` и `pastebin_paste` — при первом запуске зарегистрируйте пользователя в интерфейсе заново. Данные PostgreSQL, Redis, RabbitMQ, MinIO и RSA-keystore auth-service сохраняются в volume (`postgres_data`, `redis_data`, `rabbitmq_data`, `minio_data`, `auth_keys`). Остановить стек: `docker compose down`; удалить данные: `docker compose down -v`.
+
+Перед локальным запуском приложений через Gradle остановите full-compose (`docker compose down`), чтобы не конфликтовать за порты `8080` и `9000`.
+
+## Инфраструктура для локального запуска
 
 ```powershell
 docker compose -f src/docker-compose.dev.yml up -d
@@ -44,7 +62,7 @@ docker compose -f src/docker-compose.dev.yml up -d
 
 ## Базы данных
 
-Сервисы используют отдельные базы и роли. На чистом PostgreSQL один раз создайте их от суперпользователя:
+Сервисы используют отдельные базы и роли. Full-compose создаёт их автоматически через `docker/postgres/init-databases.sh`. Для локального PostgreSQL (запуск приложений через Gradle) один раз создайте их от суперпользователя:
 
 ```sql
 CREATE ROLE auth_service LOGIN PASSWORD 'change-me';
@@ -54,9 +72,9 @@ CREATE ROLE paste_service LOGIN PASSWORD 'change-me';
 CREATE DATABASE pastebin_paste OWNER paste_service;
 ```
 
-Схемы создаются автоматически при старте сервисов из `auth-schema.sql` и `paste-schema.sql`. Для локальной разработки пароли ролей можно сделать равными паролю PostgreSQL и передавать его через `DB_PASSWORD`; для production задайте отдельные `AUTH_DB_PASSWORD` и `PASTE_DB_PASSWORD`.
+Схемы создаются автоматически при старте сервисов из `auth-schema.sql` и `paste-schema.sql`; OAuth2-клиенты, авторизации и согласия auth-service тоже хранятся в PostgreSQL. Для локальной разработки пароли ролей можно сделать равными паролю PostgreSQL и передавать его через `DB_PASSWORD`; для production задайте отдельные `AUTH_DB_PASSWORD` и `PASTE_DB_PASSWORD`.
 
-## Запуск
+## Локальный запуск приложений
 
 В разных терминалах из корня проекта:
 
@@ -95,11 +113,13 @@ $env:MAIL_PASSWORD = "<пароль приложения SMTP>"
 | Переменная | Назначение | Значение по умолчанию |
 |---|---|---|
 | `DB_PASSWORD` | Локальный fallback для паролей БД auth/paste | пусто |
+| `POSTGRES_PASSWORD` | Пароль superuser PostgreSQL в full-compose | `postgres` |
 | `AUTH_DB_URL`, `AUTH_DB_USERNAME`, `AUTH_DB_PASSWORD` | БД auth-service | `pastebin_auth`, `auth_service` |
 | `PASTE_DB_URL`, `PASTE_DB_USERNAME`, `PASTE_DB_PASSWORD` | БД paste-service | `pastebin_paste`, `paste_service` |
 | `AUTH_ISSUER_URI` | Issuer OAuth2/OIDC | `http://localhost:9000` |
 | `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | OAuth2-клиент BFF | `pastebin-web`, `pastebin-web-secret` |
-| `AUTH_SERVICE_URL` | Адрес auth-service для REST-вызовов BFF | `http://localhost:9000` |
+| `AUTH_SERVICE_URL` | Внутренний адрес auth-service для backchannel-вызовов BFF (в Docker — `http://auth-service:9000`) | `http://localhost:9000` |
+| `AUTH_JWK_KEYSTORE_PATH`, `AUTH_JWK_KEYSTORE_PASSWORD` | Постоянный PKCS12-keystore RSA-ключа auth-service | `./data/auth-jwk.p12`, `pastebin-auth-dev-keystore` (в full-compose путь `/data/auth-jwk.p12`) |
 | `PASTE_SERVICE_URL` | Адрес paste-service для BFF | `http://localhost:9100` |
 | `PASTE_SERVICE_TOKEN` | Общий внутренний токен BFF ↔ paste-service; обязательно смените в production | `pastebin-internal-token` |
 | `PASTE_PUBLIC_URL` | Внешний адрес BFF для ссылок 2FA в письмах | `http://localhost:8080` |
@@ -112,6 +132,7 @@ $env:MAIL_PASSWORD = "<пароль приложения SMTP>"
 | `MINIO_ROOT_PASSWORD`, `MINIO_SECRET_KEY` | Пароль MinIO; второй вариант — алиас для приложения | `minioadmin` |
 | `MINIO_BUCKET` | Бакет для текстов паст | `pastebin` |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP для notification-service | `smtp.gmail.com`, `465`, пусто |
+| `MAIL_SMTP_AUTH`, `MAIL_SMTP_SSL_ENABLE`, `MAIL_SMTP_STARTTLS_ENABLE` | Режим SMTP; в full-compose используются `false`/`false`/`false` для Mailpit | `true`, `true`, `false` |
 | `LOG_LEVEL_ROOT` | Уровень логирования | `INFO` |
 
 В IntelliJ IDEA переменные задаются в **Run → Edit Configurations → Environment variables**.
@@ -134,10 +155,12 @@ $env:DB_PASSWORD = "<пароль PostgreSQL>"
 .\gradlew.bat test
 ```
 
-Для тестов нужны запущенные PostgreSQL (база `pastebin_paste` и роль `paste_service`) и Redis; интеграционный тест MinIO поднимает контейнер через Testcontainers, поэтому нужен Docker. BFF-тесты используют MockMvc и замоканные REST-клиенты, тесты `paste-service` проверяют API, 2FA и MinIO.
+Для тестов нужны запущенные PostgreSQL (базы `pastebin_auth` и `pastebin_paste` с ролями `auth_service` и `paste_service`) и Redis; интеграционные тесты auth-service используют локальную БД, а тест MinIO поднимает контейнер через Testcontainers, поэтому нужен Docker. BFF-тесты используют MockMvc и замоканные REST-клиенты, тесты `paste-service` проверяют API, 2FA и MinIO.
 
 ## Ограничения локальной конфигурации
 
-- `auth-service` хранит OAuth2-клиентов, авторизации и согласия в памяти, а RSA-ключи генерирует при старте; после перезапуска выданные токены становятся недействительными. Для production нужно JDBC/Redis-хранилище и постоянный keystore.
-- `PASTE_SERVICE_TOKEN` и пароли по умолчанию предназначены только для локальной разработки.
-- Dockerfiles приложений и единый compose для всех сервисов пока не добавлены.
+- `PASTE_SERVICE_TOKEN` и пароли по умолчанию предназначены только для локальной разработки; в production задайте собственные значения.
+- BFF → paste-service использует общий внутренний токен и доверяет переданному `viewerId`; для публичного production-контура стоит добавить OAuth2 Resource Server/mTLS.
+- MinIO в dev/full compose закреплён на legacy-образе Bitnami; для production используйте собственный реестр или S3.
+- Схемы БД применяются через `spring.sql.init`; Flyway/Liquibase, Actuator и метрики пока не подключены.
+- При сбросе пароля удаляются OAuth2-авторизации пользователя (refresh и последующие запросы к auth-service сразу недействительны); уже выданный access JWT у внешнего resource server, проверяющего только подпись, может действовать до истечения TTL (15 минут).

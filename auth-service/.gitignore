@@ -1,0 +1,3 @@
+# Локальный PKCS12-keystore с RSA-ключом подписи JWT (создаётся при первом старте,
+# AUTH_JWK_KEYSTORE_PATH по умолчанию ./data/auth-jwk.p12 при запуске из каталога auth-service).
+/data/

@@ -1,0 +1,191 @@
+name: pastebin
+
+services:
+  postgres:
+    image: postgres:18.3
+    restart: on-failure
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_db_password}
+      PASTE_DB_PASSWORD: ${PASTE_DB_PASSWORD:-paste_db_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:8.12
+    restart: on-failure
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    restart: on-failure
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    restart: on-failure
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      MINIO_DEFAULT_BUCKETS: ${MINIO_BUCKET:-pastebin}
+      MINIO_BROWSER: "off"
+    volumes:
+      - minio_data:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: on-failure
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  auth-service:
+    build:
+      context: .
+      target: auth-service
+    restart: on-failure
+    environment:
+      AUTH_SERVER_PORT: 9000
+      AUTH_DB_URL: jdbc:postgresql://postgres:5432/pastebin_auth
+      AUTH_DB_USERNAME: auth_service
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_db_password}
+      AUTH_ISSUER_URI: http://localhost:9000
+      AUTH_CLIENT_ID: pastebin-web
+      AUTH_CLIENT_SECRET: ${AUTH_CLIENT_SECRET:-pastebin-web-secret}
+      AUTH_PASSWORD_RESET_URL: http://localhost:8080/reset-password
+      AUTH_JWK_KEYSTORE_PATH: /data/auth-jwk.p12
+      AUTH_JWK_KEYSTORE_PASSWORD: ${AUTH_JWK_KEYSTORE_PASSWORD:-pastebin-auth-dev-keystore}
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - auth_keys:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  paste-service:
+    build:
+      context: .
+      target: paste-service
+    restart: on-failure
+    environment:
+      PASTE_DB_URL: jdbc:postgresql://postgres:5432/pastebin_paste
+      PASTE_DB_USERNAME: paste_service
+      PASTE_DB_PASSWORD: ${PASTE_DB_PASSWORD:-paste_db_password}
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-pastebin}
+      STORAGE_TYPE: minio
+      PASTE_SERVICE_TOKEN: ${PASTE_SERVICE_TOKEN:-pastebin-internal-token}
+      PASTE_PUBLIC_URL: http://localhost:8080
+      SCHEDULING_POOL_SIZE: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  notification-service:
+    build:
+      context: .
+      target: notification-service
+    restart: on-failure
+    environment:
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_USERNAME: noreply@pastebin.local
+      MAIL_PASSWORD: ""
+      MAIL_SMTP_AUTH: "false"
+      MAIL_SMTP_SSL_ENABLE: "false"
+      MAIL_SMTP_STARTTLS_ENABLE: "false"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  web-bff:
+    build:
+      context: .
+      target: web-bff
+    restart: on-failure
+    environment:
+      AUTH_ISSUER_URI: http://localhost:9000
+      AUTH_SERVICE_URL: http://auth-service:9000
+      AUTH_CLIENT_ID: pastebin-web
+      AUTH_CLIENT_SECRET: ${AUTH_CLIENT_SECRET:-pastebin-web-secret}
+      PASTE_SERVICE_URL: http://paste-service:9100
+      PASTE_SERVICE_TOKEN: ${PASTE_SERVICE_TOKEN:-pastebin-internal-token}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      paste-service:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  minio_data:
+  auth_keys:

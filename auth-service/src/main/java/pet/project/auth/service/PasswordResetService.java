@@ -7,8 +7,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pet.project.auth.config.RevokingJdbcAuthorizationService;
 import pet.project.auth.domain.User;
-import pet.project.auth.config.RevokingInMemoryAuthorizationService;
 import pet.project.auth.messaging.PasswordResetEmailPublisher;
 import pet.project.auth.repository.UserRepository;
 
@@ -30,7 +30,7 @@ public class PasswordResetService {
     private final PasswordEncoder passwordEncoder;
     private final StringRedisTemplate redisTemplate;
     private final PasswordResetEmailPublisher emailPublisher;
-    private final RevokingInMemoryAuthorizationService authorizationService;
+    private final RevokingJdbcAuthorizationService authorizationService;
     private final String resetUrl;
     private final Duration tokenTtl;
 
@@ -39,7 +39,7 @@ public class PasswordResetService {
             PasswordEncoder passwordEncoder,
             StringRedisTemplate redisTemplate,
             PasswordResetEmailPublisher emailPublisher,
-            RevokingInMemoryAuthorizationService authorizationService,
+            RevokingJdbcAuthorizationService authorizationService,
             @Value("${auth.password-reset.url:http://localhost:8080/reset-password}") String resetUrl,
             @Value("${auth.password-reset.ttl:15m}") Duration tokenTtl) {
         this.userRepository = userRepository;
@@ -110,6 +110,8 @@ public class PasswordResetService {
                 .orElseThrow(() -> new InvalidPasswordResetException("Ссылка недействительна или истекла"));
         user.changePassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+        // Удаляет все OAuth2-авторизации пользователя из PostgreSQL (oauth2_authorization):
+        // старые refresh-токены и коды авторизации перестают работать, токены других пользователей не затрагиваются.
         authorizationService.revokeAllForPrincipal(user.getUsername());
     }
 

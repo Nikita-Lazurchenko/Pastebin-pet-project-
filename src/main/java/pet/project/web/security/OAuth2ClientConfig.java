@@ -23,15 +23,15 @@ public class OAuth2ClientConfig {
     @Bean
     public ClientRegistrationRepository clientRegistrationRepository(
             OAuth2ClientProperties properties,
-            @Value("${auth-service.url:http://localhost:9000}") String authServiceUrl) {
+            @Value("${AUTH_ISSUER_URI:http://localhost:9000}") String issuerUri) {
         Map<String, ClientRegistration> registrations =
                 new OAuth2ClientPropertiesMapper(properties).asClientRegistrations();
         Map<String, ClientRegistration> configured = new LinkedHashMap<>();
         registrations.forEach((registrationId, registration) -> {
             Map<String, Object> metadata =
                     new LinkedHashMap<>(registration.getProviderDetails().getConfigurationMetadata());
-            metadata.putIfAbsent("issuer", authServiceUrl);
-            metadata.putIfAbsent("end_session_endpoint", authServiceUrl + "/connect/logout");
+            metadata.putIfAbsent("issuer", issuerUri);
+            metadata.putIfAbsent("end_session_endpoint", issuerUri + "/connect/logout");
             ClientRegistration withLogout = ClientRegistration.withClientRegistration(registration)
                     .providerConfigurationMetadata(metadata)
                     .build();

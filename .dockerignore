@@ -1,0 +1,17 @@
+.git
+.gitignore
+.idea
+.gradle
+**/build
+**/.gradle
+.env
+**/.env
+.env.*
+**/.env.*
+docs
+README.md
+HELP.md
+*.log
+auth-service/data
+src/docker-compose.dev.yml
+docker-compose*.yml

@@ -20,9 +20,9 @@ spring:
         provider:
           auth-service:
             authorization-uri: ${AUTH_ISSUER_URI:http://localhost:9000}/oauth2/authorize
-            token-uri: ${AUTH_ISSUER_URI:http://localhost:9000}/oauth2/token
-            jwk-set-uri: ${AUTH_ISSUER_URI:http://localhost:9000}/oauth2/jwks
-            user-info-uri: ${AUTH_ISSUER_URI:http://localhost:9000}/userinfo
+            token-uri: ${AUTH_SERVICE_URL:http://localhost:9000}/oauth2/token
+            jwk-set-uri: ${AUTH_SERVICE_URL:http://localhost:9000}/oauth2/jwks
+            user-info-uri: ${AUTH_SERVICE_URL:http://localhost:9000}/userinfo
             user-name-attribute: sub
 
   data:

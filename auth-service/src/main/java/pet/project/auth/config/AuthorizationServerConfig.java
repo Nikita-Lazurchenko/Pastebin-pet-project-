@@ -1,7 +1,6 @@
 package pet.project.auth.config;
 
 import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -10,6 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
@@ -20,39 +20,29 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationConsentService;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
-import org.springframework.security.oauth2.server.authorization.client.InMemoryRegisteredClientRepository;
-import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.client.JdbcRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
-import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
-import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
-import org.springframework.security.oauth2.core.AuthorizationGrantType;
-import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
-import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
-import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
-import org.springframework.security.oauth2.server.authorization.InMemoryOAuth2AuthorizationConsentService;
 import pet.project.auth.domain.User;
 import pet.project.auth.repository.UserRepository;
 
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
-import java.time.Duration;
+import java.nio.file.Path;
 import java.util.List;
-import java.util.UUID;
 
 @Configuration
 @EnableWebSecurity
@@ -97,56 +87,66 @@ public class AuthorizationServerConfig {
         return provider;
     }
 
+    /**
+     * Registered clients хранятся в таблице oauth2_registered_client (схема auth).
+     */
     @Bean
-    public RegisteredClientRepository registeredClientRepository(
+    public RegisteredClientRepository registeredClientRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcRegisteredClientRepository(jdbcTemplate);
+    }
+
+    /**
+     * Создаёт/обновляет default client pastebin-web из auth.client.* при старте.
+     * Бин реализует InitializingBean, поэтому синхронизация выполняется до старта веб-сервера.
+     */
+    @Bean
+    public RegisteredClientInitializer registeredClientInitializer(
+            RegisteredClientRepository registeredClientRepository,
             PasswordEncoder passwordEncoder,
             @Value("${auth.client.id:pastebin-web}") String clientId,
             @Value("${auth.client.secret:pastebin-web-secret}") String clientSecret,
             @Value("${auth.client.redirect-uri:http://localhost:8080/login/oauth2/code/pastebin}") String redirectUri,
             @Value("${auth.client.post-logout-redirect-uri:http://localhost:8080/}") String postLogoutRedirectUri) {
-        RegisteredClient client = RegisteredClient.withId(UUID.randomUUID().toString())
-                .clientId(clientId)
-                .clientSecret(passwordEncoder.encode(clientSecret))
-                .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
-                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
-                .redirectUri(redirectUri)
-                .postLogoutRedirectUri(postLogoutRedirectUri)
-                .scope(OidcScopes.OPENID)
-                .scope(OidcScopes.PROFILE)
-                .clientSettings(ClientSettings.builder()
-                        .requireProofKey(true)
-                        .requireAuthorizationConsent(false)
-                        .build())
-                .tokenSettings(TokenSettings.builder()
-                        .accessTokenTimeToLive(Duration.ofMinutes(15))
-                        .refreshTokenTimeToLive(Duration.ofHours(8))
-                        .reuseRefreshTokens(false)
-                        .build())
-                .build();
-        return new InMemoryRegisteredClientRepository(client);
+        return new RegisteredClientInitializer(registeredClientRepository, passwordEncoder,
+                clientId, clientSecret, redirectUri, postLogoutRedirectUri);
+    }
+
+    /**
+     * Персистентные OAuth2-авторизации (таблица oauth2_authorization) с отзывом по пользователю.
+     */
+    @Bean
+    public RevokingJdbcAuthorizationService authorizationService(
+            JdbcTemplate jdbcTemplate,
+            RegisteredClientRepository registeredClientRepository) {
+        return new RevokingJdbcAuthorizationService(jdbcTemplate, registeredClientRepository);
+    }
+
+    /**
+     * Согласия пользователей (таблица oauth2_authorization_consent; при requireAuthorizationConsent=false
+     * фактически не запрашиваются, но хранилище персистентное и готово к включению consent).
+     */
+    @Bean
+    public OAuth2AuthorizationConsentService authorizationConsentService(
+            JdbcTemplate jdbcTemplate,
+            RegisteredClientRepository registeredClientRepository) {
+        return new JdbcOAuth2AuthorizationConsentService(jdbcTemplate, registeredClientRepository);
+    }
+
+    /**
+     * Постоянный RSA-ключ подписи JWT. Генерируется один раз и хранится в PKCS12-keystore;
+     * при следующих стартах загружается тот же ключ (и тот же kid).
+     */
+    @Bean
+    public PersistentRsaKeyStore rsaKeyStore(
+            @Value("${auth.jwk.keystore-path:./data/auth-jwk.p12}") String keystorePath,
+            @Value("${auth.jwk.keystore-password:pastebin-auth-dev-keystore}") String keystorePassword,
+            @Value("${auth.jwk.key-alias:auth-jwk}") String keyAlias) {
+        return PersistentRsaKeyStore.loadOrCreate(Path.of(keystorePath), keystorePassword.toCharArray(), keyAlias);
     }
 
     @Bean
-    public RevokingInMemoryAuthorizationService authorizationService() {
-        return new RevokingInMemoryAuthorizationService();
-    }
-
-    @Bean
-    public OAuth2AuthorizationConsentService authorizationConsentService() {
-        return new InMemoryOAuth2AuthorizationConsentService();
-    }
-
-    @Bean
-    public JWKSource<SecurityContext> jwkSource() throws Exception {
-        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(2048);
-        KeyPair keyPair = generator.generateKeyPair();
-        RSAKey rsaKey = new RSAKey.Builder((RSAPublicKey) keyPair.getPublic())
-                .privateKey((RSAPrivateKey) keyPair.getPrivate())
-                .keyID(UUID.randomUUID().toString())
-                .build();
-        return new ImmutableJWKSet<>(new JWKSet(rsaKey));
+    public JWKSource<SecurityContext> jwkSource(PersistentRsaKeyStore rsaKeyStore) {
+        return new ImmutableJWKSet<>(new JWKSet(rsaKeyStore.rsaKey()));
     }
 
     @Bean

@@ -24,6 +24,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-amqp'
+    // Генерация self-signed X.509-сертификата для PKCS12-keystore постоянного RSA-ключа подписи JWT.
+    // Версия уже присутствует в локальном Gradle-кэше, offline-сборка не требует сети.
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.86'
     runtimeOnly 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
