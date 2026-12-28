@@ -37,7 +37,7 @@ public class SecurityConfig {
                 .logout(logout -> {
                     OidcClientInitiatedLogoutSuccessHandler handler =
                             new OidcClientInitiatedLogoutSuccessHandler(clientRegistrationRepository);
-                    handler.setPostLogoutRedirectUri("{baseUrl}");
+                    handler.setPostLogoutRedirectUri("{baseUrl}/");
                     logout.logoutSuccessHandler(handler);
                 });
         return http.build();

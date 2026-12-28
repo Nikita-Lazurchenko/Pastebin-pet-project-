@@ -1,5 +1,6 @@
 package pet.project;
 
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -9,9 +10,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
+import org.springframework.session.web.http.CookieSerializer;
+import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
@@ -20,6 +26,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import pet.project.web.dto.UserRegistrationForm;
 import pet.project.notification.EmailSender;
 import pet.project.web.client.AuthApiResult;
@@ -72,6 +79,9 @@ class WebFlowIntegrationTest {
     private StringRedisTemplate redis;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    @SuppressWarnings("rawtypes")
+    private SessionRepository sessionRepository;
     @MockitoBean
     private EmailSender emailSender;
     @MockitoBean
@@ -80,6 +90,7 @@ class WebFlowIntegrationTest {
     private final List<String> redisKeys = new ArrayList<>();
     private final List<Long> authorIds = new ArrayList<>();
     private final List<String> files = new ArrayList<>();
+    private final List<String> sessionIds = new ArrayList<>();
 
     @AfterEach
     void cleanTestData() {
@@ -89,7 +100,8 @@ class WebFlowIntegrationTest {
             try { Files.deleteIfExists(Path.of("build", "test-storage", hash + ".txt")); }
             catch (IOException ignored) { }
         }
-        redisKeys.clear(); authorIds.clear(); files.clear();
+        for (String sessionId : sessionIds) sessionRepository.deleteById(sessionId);
+        redisKeys.clear(); authorIds.clear(); files.clear(); sessionIds.clear();
     }
 
     @Test
@@ -131,18 +143,18 @@ class WebFlowIntegrationTest {
     @DisplayName("Публичная паста создаётся под OIDC-пользователем, открывается без текста в URL и считает просмотр")
     void publicPasteFlow() throws Exception {
         OidcTestUser author = new OidcTestUser(nextId(), unique("author"));
-        MockHttpSession session = author.session();
+        OidcTestSession session = author.session();
 
         MvcResult created = createPaste(session, "Public review paste", "hello public paste", "Code", "#java #spring", "1 Day", "Public");
         String hash = locationHash(created);
         redisKeys.add("views:" + hash); files.add(hash);
 
-        mockMvc.perform(get("/" + hash).session(session))
+        mockMvc.perform(get("/" + hash).with(session))
                 .andExpect(status().isOk()).andExpect(view().name("show-paste"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Public review paste")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("hello public paste")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("1 views")));
-        mockMvc.perform(get("/" + unique("missing")).session(session)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/" + unique("missing")).with(session)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -152,14 +164,14 @@ class WebFlowIntegrationTest {
         String hash = locationHash(createPaste(owner.session(), "Private review paste", "only owner text", "Code", "#private", "1 Day", "Private"));
         redisKeys.add("views:" + hash); files.add(hash);
 
-        mockMvc.perform(get("/" + hash).session(owner.session()))
+        mockMvc.perform(get("/" + hash).with(owner.session()))
                 .andExpect(status().isOk()).andExpect(view().name("show-paste"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("only owner text")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("1 views")));
 
         OidcTestUser viewer = new OidcTestUser(nextId(), unique("viewer"));
         redis.delete("views:" + hash);
-        mockMvc.perform(get("/" + hash).session(viewer.session()))
+        mockMvc.perform(get("/" + hash).with(viewer.session()))
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/" + hash + "/private-paste"));
         assertEquals(null, redis.opsForValue().get("views:" + hash));
     }
@@ -172,7 +184,7 @@ class WebFlowIntegrationTest {
         String hash = locationHash(createPaste(user.session(), "Unlisted review paste", "unlisted secret text", "Document", "#secret", "1 Hour", "Unlisted"));
         redisKeys.add("views:" + hash); files.add(hash);
 
-        mockMvc.perform(get("/" + hash).session(user.session()))
+        mockMvc.perform(get("/" + hash).with(user.session()))
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/" + hash + "/two-factor-sent"));
 
         ArgumentCaptor<String> linkCaptor = ArgumentCaptor.forClass(String.class);
@@ -182,11 +194,11 @@ class WebFlowIntegrationTest {
         String token = matcher.group(1);
         assertEquals(null, redis.opsForValue().get("views:" + hash));
 
-        mockMvc.perform(get("/" + hash + "/2fa/" + token).session(user.session()))
+        mockMvc.perform(get("/" + hash + "/2fa/" + token).with(user.session()))
                 .andExpect(status().isOk()).andExpect(view().name("show-paste"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("unlisted secret text")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("1 views")));
-        mockMvc.perform(get("/" + hash + "/2fa/" + token).session(user.session()))
+        mockMvc.perform(get("/" + hash + "/2fa/" + token).with(user.session()))
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/" + hash + "/2fa/wrong-two-factor-hash"));
     }
 
@@ -211,6 +223,20 @@ class WebFlowIntegrationTest {
         verify(authServiceClient).resetPassword("tok", "newpass123");
     }
 
+    @Test
+    @DisplayName("Выход перенаправляет в auth-service на OIDC end-session")
+    void logoutUsesOidcProvider() throws Exception {
+        OidcTestUser user = new OidcTestUser(nextId(), unique("logout"));
+
+        MvcResult result = mockMvc.perform(post("/logout").with(user.session()).with(csrf()))
+                .andExpect(status().is3xxRedirection()).andReturn();
+        String redirect = result.getResponse().getRedirectedUrl();
+        assertNotNull(redirect);
+        assertTrue(redirect.startsWith("http://localhost:9000/connect/logout?"), redirect);
+        assertTrue(redirect.contains("id_token_hint=" + "mock-id-token-" + user.id), redirect);
+        assertTrue(redirect.contains("post_logout_redirect_uri=http://localhost/"), redirect);
+    }
+
     private long nextId() {
         long id = NEXT_AUTHOR_ID.incrementAndGet();
         authorIds.add(id);
@@ -221,9 +247,9 @@ class WebFlowIntegrationTest {
         return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
-    private MvcResult createPaste(MockHttpSession session, String title, String text, String category,
+    private MvcResult createPaste(OidcTestSession session, String title, String text, String category,
                                   String tags, String expiration, String access) throws Exception {
-        return mockMvc.perform(post("/").with(csrf()).session(session)
+        return mockMvc.perform(post("/").with(csrf()).with(session)
                         .param("title", title).param("paste", text).param("category", category)
                         .param("tag", tags).param("expiration", expiration).param("access", access))
                 .andExpect(status().is3xxRedirection()).andReturn();
@@ -247,7 +273,7 @@ class WebFlowIntegrationTest {
             this.email = username + "@example.com";
         }
 
-        MockHttpSession session() {
+        OidcTestSession session() {
             Map<String, Object> claims = new HashMap<>();
             claims.put("iss", "http://localhost:9000");
             claims.put("sub", username);
@@ -261,9 +287,33 @@ class WebFlowIntegrationTest {
             OidcUser oidcUser = new DefaultOidcUser(List.of(new OidcUserAuthority(token)), token);
             OAuth2AuthenticationToken authentication = new OAuth2AuthenticationToken(
                     oidcUser, List.of(new SimpleGrantedAuthority("ROLE_USER")), "pastebin");
-            MockHttpSession session = new MockHttpSession();
+            Session session = (Session) sessionRepository.createSession();
             session.setAttribute("SPRING_SECURITY_CONTEXT", new SecurityContextImpl(authentication));
-            return session;
+            sessionRepository.save(session);
+            sessionIds.add(session.getId());
+            return new OidcTestSession(session.getId());
+        }
+    }
+
+    private final class OidcTestSession implements RequestPostProcessor {
+        private final Cookie cookie;
+
+        private OidcTestSession(String sessionId) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            CookieSerializer serializer = new DefaultCookieSerializer();
+            serializer.writeCookieValue(new CookieSerializer.CookieValue(request, response, sessionId));
+            String header = response.getHeader("Set-Cookie");
+            assertNotNull(header);
+            int separator = header.indexOf(';');
+            String value = header.substring("SESSION=".length(), separator < 0 ? header.length() : separator);
+            this.cookie = new Cookie("SESSION", value);
+        }
+
+        @Override
+        public MockHttpServletRequest postProcessRequest(MockHttpServletRequest request) {
+            request.setCookies(cookie);
+            return request;
         }
     }
 }

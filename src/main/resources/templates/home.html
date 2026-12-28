@@ -25,6 +25,11 @@
                 <li><a href="#">About</a></li>
                 <li><a href="#">Developer portfolio</a></li>
                 <li><a href="https://github.com/Nikita-Lazurchenko">GitHub</a></li>
+                <li>
+                    <form th:action="@{/logout}" method="post" class="logout-form">
+                        <button type="submit" class="logout-button">Выйти</button>
+                    </form>
+                </li>
             </ul>
         </div>
 
