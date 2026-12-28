@@ -93,6 +93,12 @@ services:
       - "127.0.0.1:9000:9000"
     volumes:
       - auth_keys:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9000/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -123,6 +129,12 @@ services:
       PASTE_SERVICE_TOKEN: ${PASTE_SERVICE_TOKEN:-pastebin-internal-token}
       PASTE_PUBLIC_URL: http://localhost:8080
       SCHEDULING_POOL_SIZE: 3
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9100/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -151,6 +163,12 @@ services:
       MAIL_SMTP_AUTH: "false"
       MAIL_SMTP_SSL_ENABLE: "false"
       MAIL_SMTP_STARTTLS_ENABLE: "false"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9200/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -175,13 +193,19 @@ services:
       REDIS_PORT: 6379
     ports:
       - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
     depends_on:
       redis:
         condition: service_healthy
       auth-service:
-        condition: service_started
+        condition: service_healthy
       paste-service:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   postgres_data:

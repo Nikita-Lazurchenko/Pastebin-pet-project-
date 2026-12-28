@@ -3,6 +3,7 @@ package pet.project.auth.config;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -24,9 +25,10 @@ import java.util.UUID;
  * поэтому уже выданные authorization code/refresh-токены не теряют связь с клиентом.</p>
  *
  * <p>Является {@link InitializingBean}: синхронизация выполняется при поднятии контекста,
- * до того как веб-сервер начнёт принимать запросы. Бин создаётся после JDBC-инициализации
+ * до того как веб-сервер начнёт принимать запросы. Бин создаётся после Flyway-миграции
  * схемы, так как зависит от {@link RegisteredClientRepository} поверх JdbcTemplate.</p>
  */
+@DependsOn("flywayInitializer")
 public class RegisteredClientInitializer implements InitializingBean {
     public static final Duration ACCESS_TOKEN_TIME_TO_LIVE = Duration.ofMinutes(15);
     public static final Duration REFRESH_TOKEN_TIME_TO_LIVE = Duration.ofHours(8);

@@ -29,7 +29,7 @@ import java.util.List;
  * </ul>
  *
  * <p>Имена таблиц в SQL не квалифицированы схемой: search_path=auth задаётся для соединений
- * HikariCP (spring.datasource.hikari.schema=auth), см. application.yml и auth-schema.sql.</p>
+ * HikariCP (spring.datasource.hikari.schema=auth), см. application.yml и V1__create_auth_schema.sql.</p>
  *
  * <p><b>Кастомные claims в metadata.token.claims.</b> {@code tokenCustomizer} добавляет в JWT
  * claim {@code uid} типа {@code Long} и {@code roles} типа {@code List.of(...)}

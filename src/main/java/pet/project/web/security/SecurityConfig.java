@@ -28,7 +28,8 @@ public class SecurityConfig {
         http.csrf(Customizer.withDefaults())
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/login", "/registration", "/forgot-password", "/reset-password",
-                                "/oauth2/**", "/login/oauth2/**", "/css/**", "/js/**", "/favicon.ico", "/error")
+                                "/oauth2/**", "/login/oauth2/**", "/css/**", "/js/**", "/favicon.ico", "/error",
+                                "/actuator/health", "/actuator/health/**")
                         .permitAll()
                         .anyRequest().authenticated())
                 .oauth2Login(oauth -> oauth

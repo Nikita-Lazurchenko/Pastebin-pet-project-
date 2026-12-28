@@ -1,10 +1,11 @@
+server:
+  port: ${NOTIFICATION_SERVER_PORT:9200}
+
 spring:
   config:
     import: optional:file:.env[.properties]
   application:
     name: notification-service
-  main:
-    web-application-type: none
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -44,3 +45,14 @@ logging:
   level:
     root: INFO
     pet.project.notification: INFO
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+        show-details: never

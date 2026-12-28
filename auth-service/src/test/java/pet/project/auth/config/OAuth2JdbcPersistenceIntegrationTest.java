@@ -49,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Интеграционные проверки персистентного OAuth2-состояния на реальном PostgreSQL (pastebin_auth):
  * <ul>
- *     <li>идемпотентность auth-schema.sql и search_path=auth через HikariCP schema;</li>
+ *     <li>идемпотентность Flyway-миграции V1__create_auth_schema.sql и search_path=auth через HikariCP schema;</li>
  *     <li>создание/обновление registered client pastebin-web-подобного клиента в БД (id сохраняется);</li>
  *     <li>authorization (access+refresh) и consent читаются новыми экземплярами JDBC-сервисов
  *     ("рестарт");</li>
@@ -105,7 +105,8 @@ class OAuth2JdbcPersistenceIntegrationTest {
         }
 
         jdbcTemplate = new JdbcTemplate(dataSource);
-        ResourceDatabasePopulator populator = new ResourceDatabasePopulator(new ClassPathResource("sql/auth-schema.sql"));
+        ResourceDatabasePopulator populator = new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/V1__create_auth_schema.sql"));
         // Скрипт идемпотентен: применяем дважды, как при повторных стартах сервиса.
         populator.execute(dataSource);
         populator.execute(dataSource);

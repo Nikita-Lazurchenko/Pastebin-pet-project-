@@ -1,5 +1,5 @@
 -- Схема auth-service. Скрипт идемпотентен (IF NOT EXISTS) и применяется при каждом старте
--- (spring.sql.init.mode=always) до создания JDBC-бинов OAuth2-сервера и до JPA validate.
+-- Flyway-миграцией V1__create_auth_schema.sql до создания JDBC-бинов OAuth2-сервера и до JPA validate.
 --
 -- OAuth2-таблицы размещены в схеме auth рядом с auth.users.
 -- JDBC-реализации Spring Authorization Server 7.1.2 обращаются к таблицам без указания схемы

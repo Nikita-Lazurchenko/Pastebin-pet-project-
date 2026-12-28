@@ -67,7 +67,8 @@ public class AuthorizationServerConfig {
     @Order(2)
     public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/api/auth/register", "/api/auth/password/**", "/login", "/error").permitAll()
+                        .requestMatchers("/api/auth/register", "/api/auth/password/**", "/login", "/error",
+                                "/actuator/health", "/actuator/health/**").permitAll()
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/auth/**"))
                 .formLogin(Customizer.withDefaults());

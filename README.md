@@ -42,6 +42,8 @@ docker compose up --build -d
 - auth-service — `http://localhost:9000`;
 - Mailpit (все письма 2FA и сброса пароля) — `http://localhost:8025`.
 
+Healthcheck-и приложений и инфраструктуры встроены в compose. Actuator health доступен на BFF (`http://localhost:8080/actuator/health`) и auth-service (`http://localhost:9000/actuator/health`); у paste-service и notification-service health и Prometheus-метрики доступны только внутри Docker-сети. У BFF и auth-service эндпоинты `/actuator/metrics` и `/actuator/prometheus` требуют аутентификации.
+
 `paste-service`, PostgreSQL, Redis, RabbitMQ и MinIO доступны только внутри Docker-сети. Full-compose поднимает собственный PostgreSQL с чистыми базами `pastebin_auth` и `pastebin_paste` — при первом запуске зарегистрируйте пользователя в интерфейсе заново. Данные PostgreSQL, Redis, RabbitMQ, MinIO и RSA-keystore auth-service сохраняются в volume (`postgres_data`, `redis_data`, `rabbitmq_data`, `minio_data`, `auth_keys`). Остановить стек: `docker compose down`; удалить данные: `docker compose down -v`.
 
 Перед локальным запуском приложений через Gradle остановите full-compose (`docker compose down`), чтобы не конфликтовать за порты `8080` и `9000`.
@@ -72,7 +74,7 @@ CREATE ROLE paste_service LOGIN PASSWORD 'change-me';
 CREATE DATABASE pastebin_paste OWNER paste_service;
 ```
 
-Схемы создаются автоматически при старте сервисов из `auth-schema.sql` и `paste-schema.sql`; OAuth2-клиенты, авторизации и согласия auth-service тоже хранятся в PostgreSQL. Для локальной разработки пароли ролей можно сделать равными паролю PostgreSQL и передавать его через `DB_PASSWORD`; для production задайте отдельные `AUTH_DB_PASSWORD` и `PASTE_DB_PASSWORD`.
+Схемы применяются Flyway из `db/migration` (`V1__create_auth_schema.sql` и `V1__create_paste_schema.sql`). Для уже существующих БД включён `baseline-on-migrate` с `baseline-version: 0`, поэтому идемпотентная V1-миграция безопасно применяется поверх текущих таблиц. OAuth2-клиенты, авторизации и согласия auth-service тоже хранятся в PostgreSQL. Для локальной разработки пароли ролей можно сделать равными паролю PostgreSQL и передавать его через `DB_PASSWORD`; для production задайте отдельные `AUTH_DB_PASSWORD` и `PASTE_DB_PASSWORD`.
 
 ## Локальный запуск приложений
 
@@ -116,6 +118,7 @@ $env:MAIL_PASSWORD = "<пароль приложения SMTP>"
 | `POSTGRES_PASSWORD` | Пароль superuser PostgreSQL в full-compose | `postgres` |
 | `AUTH_DB_URL`, `AUTH_DB_USERNAME`, `AUTH_DB_PASSWORD` | БД auth-service | `pastebin_auth`, `auth_service` |
 | `PASTE_DB_URL`, `PASTE_DB_USERNAME`, `PASTE_DB_PASSWORD` | БД paste-service | `pastebin_paste`, `paste_service` |
+| `AUTH_SERVER_PORT`, `PASTE_SERVER_PORT`, `NOTIFICATION_SERVER_PORT` | HTTP-порты сервисов (BFF слушает `8080`) | `9000`, `9100`, `9200` |
 | `AUTH_ISSUER_URI` | Issuer OAuth2/OIDC | `http://localhost:9000` |
 | `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | OAuth2-клиент BFF | `pastebin-web`, `pastebin-web-secret` |
 | `AUTH_SERVICE_URL` | Внутренний адрес auth-service для backchannel-вызовов BFF (в Docker — `http://auth-service:9000`) | `http://localhost:9000` |
@@ -162,5 +165,5 @@ $env:DB_PASSWORD = "<пароль PostgreSQL>"
 - `PASTE_SERVICE_TOKEN` и пароли по умолчанию предназначены только для локальной разработки; в production задайте собственные значения.
 - BFF → paste-service использует общий внутренний токен и доверяет переданному `viewerId`; для публичного production-контура стоит добавить OAuth2 Resource Server/mTLS.
 - MinIO в dev/full compose закреплён на legacy-образе Bitnami; для production используйте собственный реестр или S3.
-- Схемы БД применяются через `spring.sql.init`; Flyway/Liquibase, Actuator и метрики пока не подключены.
+- Flyway настроен с baseline для существующих БД; при добавлении новых миграций используйте следующие версии `V2__...`, `V3__...`. Actuator health/metrics/Prometheus добавлены, но выделенный production-мониторинг (дашборды, алерты, трассировка) пока не настроен.
 - При сбросе пароля удаляются OAuth2-авторизации пользователя (refresh и последующие запросы к auth-service сразу недействительны); уже выданный access JWT у внешнего resource server, проверяющего только подпись, может действовать до истечения TTL (15 минут).
