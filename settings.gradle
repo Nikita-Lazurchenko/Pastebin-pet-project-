@@ -1,1 +1,2 @@
 include 'notification-service'
+include 'auth-service'
