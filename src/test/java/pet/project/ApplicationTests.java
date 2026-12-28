@@ -8,10 +8,7 @@ import org.springframework.session.data.redis.RedisSessionRepository;
 
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-@SpringBootTest(properties = {
-		"spring.storage.type=local",
-		"spring.storage.local_drive.path=build/test-storage/"
-})
+@SpringBootTest
 class ApplicationTests {
 	@Autowired
 	private SessionRepository<?> sessionRepository;

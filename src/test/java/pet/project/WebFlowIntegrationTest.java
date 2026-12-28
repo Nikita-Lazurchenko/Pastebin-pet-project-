@@ -8,33 +8,32 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextImpl;
-import org.springframework.session.Session;
-import org.springframework.session.SessionRepository;
-import org.springframework.session.web.http.CookieSerializer;
-import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
+import org.springframework.session.web.http.CookieSerializer;
+import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import pet.project.web.dto.UserRegistrationForm;
-import pet.project.notification.EmailSender;
 import pet.project.web.client.AuthApiResult;
 import pet.project.web.client.AuthServiceClient;
+import pet.project.web.client.PasteCreateResult;
+import pet.project.web.client.PasteFetchOutcome;
+import pet.project.web.client.PasteFetchResult;
+import pet.project.web.client.PasteServiceClient;
+import pet.project.web.dto.PasteForm;
+import pet.project.web.dto.PasteView;
+import pet.project.web.dto.UserRegistrationForm;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -42,17 +41,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -64,52 +62,36 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
-@SpringBootTest(properties = {
-        "spring.storage.type=local",
-        "spring.storage.local_drive.path=build/test-storage/",
-        "spring.application.url=http://localhost:8080"
-})
+@SpringBootTest
 @AutoConfigureMockMvc
 class WebFlowIntegrationTest {
-    private static final AtomicLong NEXT_AUTHOR_ID = new AtomicLong(100_000);
-    private static final Pattern TOKEN_PATTERN = Pattern.compile("/2fa/([A-Za-z0-9_-]+)");
+    private static final AtomicLong NEXT_ID = new AtomicLong(100_000);
 
     @Autowired
     private MockMvc mockMvc;
     @Autowired
-    private StringRedisTemplate redis;
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-    @Autowired
     @SuppressWarnings("rawtypes")
     private SessionRepository sessionRepository;
     @MockitoBean
-    private EmailSender emailSender;
-    @MockitoBean
     private AuthServiceClient authServiceClient;
+    @MockitoBean
+    private PasteServiceClient pasteServiceClient;
 
-    private final List<String> redisKeys = new ArrayList<>();
-    private final List<Long> authorIds = new ArrayList<>();
-    private final List<String> files = new ArrayList<>();
     private final List<String> sessionIds = new ArrayList<>();
 
     @AfterEach
-    void cleanTestData() {
-        if (!redisKeys.isEmpty()) redis.delete(redisKeys);
-        for (Long id : authorIds) jdbcTemplate.update("DELETE FROM pastebin.pastes WHERE author_id = ?", id);
-        for (String hash : files) {
-            try { Files.deleteIfExists(Path.of("build", "test-storage", hash + ".txt")); }
-            catch (IOException ignored) { }
+    void cleanSessions() {
+        for (String sessionId : sessionIds) {
+            sessionRepository.deleteById(sessionId);
         }
-        for (String sessionId : sessionIds) sessionRepository.deleteById(sessionId);
-        redisKeys.clear(); authorIds.clear(); files.clear(); sessionIds.clear();
+        sessionIds.clear();
     }
 
     @Test
     @DisplayName("Страницы входа, регистрации, восстановления и сброса пароля доступны без аутентификации")
     void publicPagesRender() throws Exception {
         mockMvc.perform(get("/login")).andExpect(status().isOk()).andExpect(view().name("login"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("/oauth2/authorization/pastebin")));
+                .andExpect(content().string(containsString("/oauth2/authorization/pastebin")));
         mockMvc.perform(get("/registration")).andExpect(status().isOk()).andExpect(view().name("registration"));
         mockMvc.perform(get("/forgot-password")).andExpect(status().isOk()).andExpect(view().name("forgot-password"));
         mockMvc.perform(get("/reset-password").param("token", "abc"))
@@ -131,7 +113,7 @@ class WebFlowIntegrationTest {
                         .param("email", "alice@example.com").param("password", "secret123"))
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?registered=true"));
 
-        when(authServiceClient.register(argThat(dto -> dto != null && "alice".equals(dto.getUsername()))))
+        when(authServiceClient.register(org.mockito.ArgumentMatchers.argThat(dto -> dto != null && "alice".equals(dto.getUsername()))))
                 .thenReturn(new AuthApiResult(400, "{\"field\":\"username\",\"message\":\"Этот username уже занят\"}"));
         mockMvc.perform(post("/registration").with(csrf())
                         .param("firstname", "Test").param("lastname", "User").param("username", "alice")
@@ -141,75 +123,12 @@ class WebFlowIntegrationTest {
     }
 
     @Test
-    @DisplayName("Публичная паста создаётся под OIDC-пользователем, открывается без текста в URL и считает просмотр")
-    void publicPasteFlow() throws Exception {
-        OidcTestUser author = new OidcTestUser(nextId(), unique("author"));
-        OidcTestSession session = author.session();
-
-        MvcResult created = createPaste(session, "Public review paste", "hello public paste", "Code", "#java #spring", "1 Day", "Public");
-        String hash = locationHash(created);
-        redisKeys.add("views:" + hash); files.add(hash);
-
-        mockMvc.perform(get("/" + hash).with(session))
-                .andExpect(status().isOk()).andExpect(view().name("show-paste"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Public review paste")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("hello public paste")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("1 views")));
-        mockMvc.perform(get("/" + unique("missing")).with(session)).andExpect(status().isNotFound());
-    }
-
-    @Test
-    @DisplayName("Приватная паста доступна владельцу, но не другому OIDC-пользователю")
-    void privatePasteOnlyForOwner() throws Exception {
-        OidcTestUser owner = new OidcTestUser(nextId(), unique("owner"));
-        String hash = locationHash(createPaste(owner.session(), "Private review paste", "only owner text", "Code", "#private", "1 Day", "Private"));
-        redisKeys.add("views:" + hash); files.add(hash);
-
-        mockMvc.perform(get("/" + hash).with(owner.session()))
-                .andExpect(status().isOk()).andExpect(view().name("show-paste"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("only owner text")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("1 views")));
-
-        OidcTestUser viewer = new OidcTestUser(nextId(), unique("viewer"));
-        redis.delete("views:" + hash);
-        mockMvc.perform(get("/" + hash).with(viewer.session()))
-                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/" + hash + "/private-paste"));
-        assertEquals(null, redis.opsForValue().get("views:" + hash));
-    }
-
-    @Test
-    @DisplayName("UNLISTED-паста отправляет ссылку на email из OIDC claims, токен одноразовый")
-    void unlistedPasteTwoFactorUsesOidcEmail() throws Exception {
-        when(emailSender.sendPasteAccessEmail(anyString(), anyString())).thenReturn(true);
-        OidcTestUser user = new OidcTestUser(nextId(), unique("unlisted"));
-        String hash = locationHash(createPaste(user.session(), "Unlisted review paste", "unlisted secret text", "Document", "#secret", "1 Hour", "Unlisted"));
-        redisKeys.add("views:" + hash); files.add(hash);
-
-        mockMvc.perform(get("/" + hash).with(user.session()))
-                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/" + hash + "/two-factor-sent"));
-
-        ArgumentCaptor<String> linkCaptor = ArgumentCaptor.forClass(String.class);
-        verify(emailSender).sendPasteAccessEmail(eq(user.email), linkCaptor.capture());
-        Matcher matcher = TOKEN_PATTERN.matcher(linkCaptor.getValue());
-        assertTrue(matcher.find());
-        String token = matcher.group(1);
-        assertEquals(null, redis.opsForValue().get("views:" + hash));
-
-        mockMvc.perform(get("/" + hash + "/2fa/" + token).with(user.session()))
-                .andExpect(status().isOk()).andExpect(view().name("show-paste"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("unlisted secret text")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("1 views")));
-        mockMvc.perform(get("/" + hash + "/2fa/" + token).with(user.session()))
-                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/" + hash + "/2fa/wrong-two-factor-hash"));
-    }
-
-    @Test
     @DisplayName("BFF проксирует запрос сброса пароля и проверяет подтверждение нового пароля")
     void passwordResetProxyFlow() throws Exception {
         when(authServiceClient.forgotPassword("alice")).thenReturn(new AuthApiResult(202, "{}"));
         mockMvc.perform(post("/forgot-password").with(csrf()).param("identifier", "alice"))
                 .andExpect(status().isOk()).andExpect(view().name("forgot-password"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Если аккаунт существует")));
+                .andExpect(content().string(containsString("Если аккаунт существует")));
         verify(authServiceClient).forgotPassword("alice");
 
         mockMvc.perform(post("/reset-password").with(csrf()).param("token", "tok")
@@ -227,40 +146,197 @@ class WebFlowIntegrationTest {
     @Test
     @DisplayName("Выход перенаправляет в auth-service на OIDC end-session")
     void logoutUsesOidcProvider() throws Exception {
-        OidcTestUser user = new OidcTestUser(nextId(), unique("logout"));
+        OidcTestUser user = new OidcTestUser("logout");
 
-        MvcResult result = mockMvc.perform(post("/logout").with(user.session()).with(csrf()))
+        var result = mockMvc.perform(post("/logout").with(user.session()).with(csrf()))
                 .andExpect(status().is3xxRedirection()).andReturn();
         String redirect = result.getResponse().getRedirectedUrl();
         assertNotNull(redirect);
         assertTrue(redirect.startsWith("http://localhost:9000/connect/logout?"), redirect);
-        assertTrue(redirect.contains("id_token_hint=" + "mock-id-token-" + user.id), redirect);
+        assertTrue(redirect.contains("id_token_hint=mock-id-token-" + user.id), redirect);
         assertTrue(redirect.contains("post_logout_redirect_uri=http://localhost/"), redirect);
     }
 
-    private long nextId() {
-        long id = NEXT_AUTHOR_ID.incrementAndGet();
-        authorIds.add(id);
-        return id;
+    @Test
+    @DisplayName("Главная загружает списки паст через paste-service")
+    void homeLoadsPasteListsForOidcUser() throws Exception {
+        OidcTestUser user = new OidcTestUser("home");
+        PasteView authorPaste = PasteView.builder()
+                .hash("author-paste").title("Author paste").category("Code").createdAtRelative("1 hour ago").build();
+        PasteView publicPaste = PasteView.builder()
+                .hash("public-paste").title("Public paste").category("Code")
+                .createdAtRelative("2 hours ago").username("bob").build();
+        when(pasteServiceClient.getAuthorPastes(user.id, 0, 5)).thenReturn(List.of(authorPaste));
+        when(pasteServiceClient.getPublicPastes(0, 5)).thenReturn(List.of(publicPaste));
+
+        mockMvc.perform(get("/").with(user.session()))
+                .andExpect(status().isOk()).andExpect(view().name("home"))
+                .andExpect(content().string(containsString("Author paste")))
+                .andExpect(content().string(containsString("Public paste")))
+                .andExpect(content().string(containsString("Author: bob")));
+
+        verify(pasteServiceClient).getAuthorPastes(user.id, 0, 5);
+        verify(pasteServiceClient).getPublicPastes(0, 5);
+    }
+
+    @Test
+    @DisplayName("Создание пасты передаёт данные и OIDC-пользователя в paste-service")
+    void createPasteDelegatesToPasteService() throws Exception {
+        OidcTestUser user = new OidcTestUser("author");
+        when(pasteServiceClient.createPaste(any(PasteForm.class), eq(user.id), eq(user.username)))
+                .thenReturn(PasteCreateResult.success("created-hash"));
+
+        mockMvc.perform(post("/").with(csrf()).with(user.session())
+                        .param("title", "Created title").param("paste", "hello text")
+                        .param("category", "Code").param("tag", "#java #spring")
+                        .param("expiration", "1 Day").param("access", "Public"))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/created-hash"));
+
+        ArgumentCaptor<PasteForm> captor = ArgumentCaptor.forClass(PasteForm.class);
+        verify(pasteServiceClient).createPaste(captor.capture(), eq(user.id), eq(user.username));
+        assertEquals("Created title", captor.getValue().getTitle());
+        assertEquals("hello text", captor.getValue().getPaste());
+        assertEquals("Code", captor.getValue().getCategory());
+        assertEquals("#java #spring", captor.getValue().getTag());
+    }
+
+    @Test
+    @DisplayName("Ошибки формы пасты не отправляются в paste-service")
+    void createPasteValidationRejectsInvalidForm() throws Exception {
+        OidcTestUser user = new OidcTestUser("invalid");
+
+        mockMvc.perform(post("/").with(csrf()).with(user.session())
+                        .param("title", "").param("paste", "").param("category", "Unknown")
+                        .param("tag", " ").param("expiration", "Forever").param("access", "Secret"))
+                .andExpect(status().isOk()).andExpect(view().name("home"))
+                .andExpect(model().attributeHasFieldErrors(
+                        "pasteCreation", "paste", "title", "category", "expiration", "access"));
+
+        verify(pasteServiceClient, never()).createPaste(any(PasteForm.class), anyLong(), anyString());
+    }
+
+    @Test
+    @DisplayName("Ошибка paste-service при создании показывается на форме")
+    void createPasteFailureShowsError() throws Exception {
+        OidcTestUser user = new OidcTestUser("create-failure");
+        when(pasteServiceClient.createPaste(any(PasteForm.class), eq(user.id), eq(user.username)))
+                .thenReturn(PasteCreateResult.failure());
+
+        mockMvc.perform(post("/").with(csrf()).with(user.session())
+                        .param("title", "Title").param("paste", "text").param("category", "Code")
+                        .param("tag", "#java").param("expiration", "1 Day").param("access", "Public"))
+                .andExpect(status().isOk()).andExpect(view().name("home"))
+                .andExpect(content().string(containsString("Не удалось сохранить пасту")));
+    }
+
+    @Test
+    @DisplayName("Публичная паста отображается данными из paste-service")
+    void publicPasteViewIsRendered() throws Exception {
+        OidcTestUser viewer = new OidcTestUser("viewer");
+        String hash = "publicHash123";
+        PasteView view = PasteView.builder()
+                .hash(hash).title("Public title").paste("Public content").category("Code")
+                .tag("#java").expiration("1 Day").createdAtRelative("1 min ago")
+                .access("Public").twoFactorAuthentication(false).views("1")
+                .userId(1L).username("author").build();
+        when(pasteServiceClient.findPaste(hash, viewer.id)).thenReturn(PasteFetchResult.success(view));
+
+        mockMvc.perform(get("/" + hash).with(viewer.session()))
+                .andExpect(status().isOk()).andExpect(view().name("show-paste"))
+                .andExpect(content().string(containsString("Public title")))
+                .andExpect(content().string(containsString("Public content")))
+                .andExpect(content().string(containsString("1 views")));
+    }
+
+    @Test
+    @DisplayName("Приватная паста перенаправляет на страницу запрета")
+    void privatePasteRedirects() throws Exception {
+        OidcTestUser user = new OidcTestUser("private-viewer");
+        String hash = "privateHash123";
+        when(pasteServiceClient.findPaste(hash, user.id))
+                .thenReturn(PasteFetchResult.of(PasteFetchOutcome.PRIVATE_PASTE));
+
+        mockMvc.perform(get("/" + hash).with(user.session()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/" + hash + "/private-paste"));
+    }
+
+    @Test
+    @DisplayName("UNLISTED-паста запрашивает отправку ссылки через paste-service")
+    void unlistedPasteSendsAccessLink() throws Exception {
+        OidcTestUser user = new OidcTestUser("unlisted-viewer");
+        String hash = "unlistedHash123";
+        when(pasteServiceClient.findPaste(hash, user.id))
+                .thenReturn(PasteFetchResult.of(PasteFetchOutcome.TWO_FACTOR_REQUIRED));
+        when(pasteServiceClient.sendAccessLink(hash, user.email)).thenReturn(true);
+
+        mockMvc.perform(get("/" + hash).with(user.session()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/" + hash + "/two-factor-sent"));
+
+        verify(pasteServiceClient).sendAccessLink(hash, user.email);
+    }
+
+    @Test
+    @DisplayName("Ошибка отправки ссылки показывает сообщение на странице 2FA")
+    void unlistedPasteAccessLinkFailureRedirectsWithError() throws Exception {
+        OidcTestUser user = new OidcTestUser("unlisted-failure");
+        String hash = "unlistedHash456";
+        when(pasteServiceClient.findPaste(hash, user.id))
+                .thenReturn(PasteFetchResult.of(PasteFetchOutcome.TWO_FACTOR_REQUIRED));
+        when(pasteServiceClient.sendAccessLink(hash, user.email)).thenReturn(false);
+
+        mockMvc.perform(get("/" + hash).with(user.session()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/" + hash + "/two-factor-sent?error=true"));
+    }
+
+    @Test
+    @DisplayName("Проверка 2FA через paste-service показывает пасту")
+    void twoFactorVerificationDisplaysPaste() throws Exception {
+        OidcTestUser user = new OidcTestUser("two-factor");
+        String hash = "unlistedHash789";
+        PasteView view = PasteView.builder()
+                .hash(hash).title("Unlisted title").paste("Unlisted content").category("Code")
+                .tag("#secret").expiration("1 Hour").createdAtRelative("1 min ago")
+                .access("Unlisted").twoFactorAuthentication(true).views("1")
+                .userId(1L).username("author").build();
+        when(pasteServiceClient.verifyTwoFactor(hash, "token-123", user.email, user.id))
+                .thenReturn(PasteFetchResult.success(view));
+
+        mockMvc.perform(get("/" + hash + "/2fa/token-123").with(user.session()))
+                .andExpect(status().isOk()).andExpect(view().name("show-paste"))
+                .andExpect(content().string(containsString("Unlisted content")));
+    }
+
+    @Test
+    @DisplayName("Неверный 2FA-токен перенаправляет на страницу ошибки")
+    void invalidTwoFactorRedirects() throws Exception {
+        OidcTestUser user = new OidcTestUser("invalid-two-factor");
+        String hash = "unlistedHash000";
+        when(pasteServiceClient.verifyTwoFactor(hash, "wrong", user.email, user.id))
+                .thenReturn(PasteFetchResult.of(PasteFetchOutcome.INVALID_TWO_FACTOR));
+
+        mockMvc.perform(get("/" + hash + "/2fa/wrong").with(user.session()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/" + hash + "/2fa/wrong-two-factor-hash"));
+    }
+
+    @Test
+    @DisplayName("Отсутствующая паста и недоступный paste-service дают 404 и 503")
+    void missingPasteAndUnavailableServiceStatuses() throws Exception {
+        OidcTestUser user = new OidcTestUser("statuses");
+        when(pasteServiceClient.findPaste("missingHash", user.id))
+                .thenReturn(PasteFetchResult.of(PasteFetchOutcome.NOT_FOUND));
+        when(pasteServiceClient.findPaste("unavailableHash", user.id))
+                .thenReturn(PasteFetchResult.of(PasteFetchOutcome.SERVICE_UNAVAILABLE));
+
+        mockMvc.perform(get("/missingHash").with(user.session())).andExpect(status().isNotFound());
+        mockMvc.perform(get("/unavailableHash").with(user.session())).andExpect(status().isServiceUnavailable());
     }
 
     private String unique(String prefix) {
         return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-    }
-
-    private MvcResult createPaste(OidcTestSession session, String title, String text, String category,
-                                  String tags, String expiration, String access) throws Exception {
-        return mockMvc.perform(post("/").with(csrf()).with(session)
-                        .param("title", title).param("paste", text).param("category", category)
-                        .param("tag", tags).param("expiration", expiration).param("access", access))
-                .andExpect(status().is3xxRedirection()).andReturn();
-    }
-
-    private String locationHash(MvcResult result) {
-        String location = result.getResponse().getRedirectedUrl();
-        assertNotNull(location);
-        assertFalse(location.contains("?text="));
-        return location.substring(1);
     }
 
     private final class OidcTestUser {
@@ -268,9 +344,9 @@ class WebFlowIntegrationTest {
         private final String username;
         private final String email;
 
-        private OidcTestUser(long id, String username) {
-            this.id = id;
-            this.username = username;
+        private OidcTestUser(String prefix) {
+            this.id = NEXT_ID.incrementAndGet();
+            this.username = unique(prefix);
             this.email = username + "@example.com";
         }
 

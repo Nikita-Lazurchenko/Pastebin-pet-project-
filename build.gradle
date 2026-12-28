@@ -21,23 +21,14 @@ dependencies {
 	// Web & UI
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
-	implementation 'org.ocpsoft.prettytime:prettytime:5.0.9.Final'
 
-	// Persistence & Data
-	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	// Sessions & OAuth2 client
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
-	runtimeOnly 'org.postgresql:postgresql'
-
 	implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
-	implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
 	implementation 'org.springframework.session:spring-session-data-redis'
 
-	// Infrastructure
+	// Security
 	implementation 'org.springframework.boot:spring-boot-starter-security'
-	implementation 'org.springframework.boot:spring-boot-starter-amqp'
-
-	// Object storage
-	implementation 'io.minio:minio:9.0.4'
 
 	// Lombok
 	compileOnly 'org.projectlombok:lombok'
@@ -46,17 +37,7 @@ dependencies {
 	testAnnotationProcessor 'org.projectlombok:lombok'
 
 	// Testing
-	testImplementation platform('org.testcontainers:testcontainers-bom:2.0.5')
-
-	testImplementation 'org.testcontainers:testcontainers'
-	testImplementation 'org.testcontainers:testcontainers-jdbc'
-
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
-	testImplementation 'org.testcontainers:testcontainers-postgresql'
-	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
-	testImplementation 'org.testcontainers:testcontainers-minio'
-
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation 'org.springframework.security:spring-security-test'
 }

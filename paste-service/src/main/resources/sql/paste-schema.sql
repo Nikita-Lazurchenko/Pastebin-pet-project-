@@ -1,16 +1,6 @@
 CREATE SCHEMA IF NOT EXISTS pastebin;
 
-CREATE TABLE IF NOT EXISTS pastebin.users(
-    id BIGSERIAL PRIMARY KEY,
-    firstname VARCHAR(50) NOT NULL,
-    lastname VARCHAR(50) NOT NULL,
-    username VARCHAR(50) NOT NULL UNIQUE,
-    email VARCHAR(255) NOT NULL UNIQUE,
-    password VARCHAR(255) NOT NULL,
-    role VARCHAR(50) NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS pastebin.pastes(
+CREATE TABLE IF NOT EXISTS pastebin.pastes (
     id BIGSERIAL PRIMARY KEY,
     paste_hash VARCHAR(50) NOT NULL UNIQUE,
     google_file_id VARCHAR(128) UNIQUE,
@@ -27,7 +17,7 @@ CREATE TABLE IF NOT EXISTS pastebin.pastes(
     author_username VARCHAR(50) NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS pastebin.author_ratings(
+CREATE TABLE IF NOT EXISTS pastebin.author_ratings (
     user_id BIGINT PRIMARY KEY,
     rating DOUBLE PRECISION NOT NULL DEFAULT 0.0,
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()

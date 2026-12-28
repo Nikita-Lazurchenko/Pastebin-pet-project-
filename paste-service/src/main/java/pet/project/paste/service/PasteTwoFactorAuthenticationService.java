@@ -17,7 +17,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PasteTwoFactorAuthenticationService {
 
-    @Value("${spring.application.url}")
+    @Value("${paste.public-url}")
     private String baseUrl;
 
     private final StringRedisTemplate stringRedisTemplate;

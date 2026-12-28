@@ -1,0 +1,52 @@
+server:
+  port: ${PASTE_SERVER_PORT:9100}
+
+spring:
+  application:
+    name: paste-service
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${PASTE_DB_URL:jdbc:postgresql://localhost:5432/pastebin_paste}
+    username: ${PASTE_DB_USERNAME:paste_service}
+    password: ${PASTE_DB_PASSWORD:${DB_PASSWORD:}}
+    driver-class-name: org.postgresql.Driver
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:sql/paste-schema.sql
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+  storage:
+    type: ${STORAGE_TYPE:minio}
+    local_drive:
+      path: ${STORAGE_LOCAL_PATH:./storage}
+    minio:
+      endpoint: ${MINIO_ENDPOINT:http://localhost:9002}
+      access-key: ${MINIO_ACCESS_KEY:${MINIO_ROOT_USER:minioadmin}}
+      secret-key: ${MINIO_SECRET_KEY:${MINIO_ROOT_PASSWORD:minioadmin}}
+      bucket: ${MINIO_BUCKET:pastebin}
+  task:
+    scheduling:
+      pool:
+        size: ${SCHEDULING_POOL_SIZE:3}
+
+paste:
+  internal-token: ${PASTE_SERVICE_TOKEN:pastebin-internal-token}
+  public-url: ${PASTE_PUBLIC_URL:${APP_URL:http://localhost:8080}}
+
+logging:
+  level:
+    root: ${LOG_LEVEL_ROOT:INFO}
+    pet.project: INFO

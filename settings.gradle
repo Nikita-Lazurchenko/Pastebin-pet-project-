@@ -1,2 +1,3 @@
 include 'notification-service'
 include 'auth-service'
+include 'paste-service'
