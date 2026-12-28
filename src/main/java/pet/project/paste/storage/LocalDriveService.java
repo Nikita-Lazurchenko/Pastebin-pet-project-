@@ -3,6 +3,7 @@ package pet.project.paste.storage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.nio.file.Paths;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "spring.storage.type", havingValue = "local", matchIfMissing = true)
 public class LocalDriveService implements PasteContentStore {
 
     private final GeneratorHash generatorHash;
@@ -65,12 +67,9 @@ public class LocalDriveService implements PasteContentStore {
     }
 
     private Path resolvePastePath(String pasteHash) {
-        if (pasteHash == null || pasteHash.isBlank()
-                || pasteHash.contains("/") || pasteHash.contains("\\") || pasteHash.contains("..")) {
-            throw new IllegalArgumentException("Invalid paste hash");
-        }
+        String objectName = PasteObjectKey.of(pasteHash);
         Path baseDirectory = Paths.get(pathToLocalDrive).toAbsolutePath().normalize();
-        Path path = baseDirectory.resolve(pasteHash + ".txt").normalize();
+        Path path = baseDirectory.resolve(objectName).normalize();
         if (!path.startsWith(baseDirectory)) {
             throw new IllegalArgumentException("Invalid paste path");
         }
