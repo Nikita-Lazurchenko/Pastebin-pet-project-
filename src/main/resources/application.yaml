@@ -30,9 +30,6 @@ spring:
     store-type: redis
     timeout: 30m
 
-auth-service:
-  url: ${AUTH_SERVICE_URL:http://localhost:9000}
-
   task:
     scheduling:
       pool:
@@ -69,6 +66,9 @@ auth-service:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+
+auth-service:
+  url: ${AUTH_SERVICE_URL:http://localhost:9000}
 
 logging:
   level:

@@ -15,10 +15,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 @Controller
 @RequiredArgsConstructor
 public class RegistrationController {
+    private static final Pattern USERNAME = Pattern.compile("^[a-zA-Z0-9_]{3,50}$");
+    private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+
     private final AuthServiceClient authServiceClient;
     private final ObjectMapper objectMapper;
 
@@ -71,9 +75,13 @@ public class RegistrationController {
         }
         if (!StringUtils.hasText(user.getUsername())) {
             bindingResult.rejectValue("username", "NotBlank", "Введите username");
+        } else if (!USERNAME.matcher(user.getUsername()).matches()) {
+            bindingResult.rejectValue("username", "Pattern", "Username: от 3 до 50 символов, латиница, цифры и _");
         }
         if (!StringUtils.hasText(user.getEmail())) {
             bindingResult.rejectValue("email", "NotBlank", "Введите email");
+        } else if (user.getEmail().length() > 255 || !EMAIL.matcher(user.getEmail()).matches()) {
+            bindingResult.rejectValue("email", "Email", "Введите корректный email");
         }
         if (!StringUtils.hasText(user.getPassword()) || user.getPassword().length() < 6) {
             bindingResult.rejectValue("password", "Size", "Минимум 6 символов");

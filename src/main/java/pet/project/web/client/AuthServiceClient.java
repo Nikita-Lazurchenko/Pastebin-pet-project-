@@ -13,9 +13,8 @@ import java.util.Map;
 public class AuthServiceClient {
     private final RestClient client;
 
-    public AuthServiceClient(RestClient.Builder builder,
-                             @Value("${auth-service.url:http://localhost:9000}") String baseUrl) {
-        this.client = builder.baseUrl(baseUrl).build();
+    public AuthServiceClient(@Value("${auth-service.url:http://localhost:9000}") String baseUrl) {
+        this.client = RestClient.builder().baseUrl(baseUrl).build();
     }
 
     public AuthApiResult register(UserCreateDto dto) {
