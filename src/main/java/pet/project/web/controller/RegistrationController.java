@@ -8,7 +8,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
-import pet.project.auth.dto.UserCreateDto;
+import pet.project.web.dto.UserRegistrationForm;
 import pet.project.web.client.AuthApiResult;
 import pet.project.web.client.AuthServiceClient;
 import tools.jackson.databind.JsonNode;
@@ -28,12 +28,12 @@ public class RegistrationController {
 
     @GetMapping("/registration")
     public String fillingRegistrationData(Model model) {
-        model.addAttribute("user", new UserCreateDto());
+        model.addAttribute("user", new UserRegistrationForm());
         return "registration";
     }
 
     @PostMapping("/registration")
-    public String saveRegistrationData(@ModelAttribute("user") UserCreateDto user,
+    public String saveRegistrationData(@ModelAttribute("user") UserRegistrationForm user,
                                        BindingResult bindingResult) {
         validateBasic(user, bindingResult);
         if (bindingResult.hasErrors()) {
@@ -66,7 +66,7 @@ public class RegistrationController {
         return "registration";
     }
 
-    private void validateBasic(UserCreateDto user, BindingResult bindingResult) {
+    private void validateBasic(UserRegistrationForm user, BindingResult bindingResult) {
         if (!StringUtils.hasText(user.getFirstname()) || user.getFirstname().length() > 50) {
             bindingResult.rejectValue("firstname", "Invalid", "Введите имя (до 50 символов)");
         }

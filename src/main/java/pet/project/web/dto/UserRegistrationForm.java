@@ -1,13 +1,12 @@
-package pet.project.auth.dto;
+package pet.project.web.dto;
 
 import lombok.Data;
 
 @Data
-public class UserCreateDto {
+public class UserRegistrationForm {
     private String firstname;
     private String lastname;
     private String username;
     private String email;
     private String password;
-    private String role;
 }

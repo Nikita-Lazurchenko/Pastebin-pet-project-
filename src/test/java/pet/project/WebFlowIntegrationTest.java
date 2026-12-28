@@ -20,7 +20,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import pet.project.auth.dto.UserCreateDto;
+import pet.project.web.dto.UserRegistrationForm;
 import pet.project.notification.EmailSender;
 import pet.project.web.client.AuthApiResult;
 import pet.project.web.client.AuthServiceClient;
@@ -112,7 +112,7 @@ class WebFlowIntegrationTest {
                 .andExpect(status().isOk()).andExpect(view().name("registration"))
                 .andExpect(model().attributeHasFieldErrors("user", "firstname", "lastname", "email", "password"));
 
-        when(authServiceClient.register(any(UserCreateDto.class))).thenReturn(new AuthApiResult(201, "{\"id\":1}"));
+        when(authServiceClient.register(any(UserRegistrationForm.class))).thenReturn(new AuthApiResult(201, "{\"id\":1}"));
         mockMvc.perform(post("/registration").with(csrf())
                         .param("firstname", "Test").param("lastname", "User").param("username", "alice")
                         .param("email", "alice@example.com").param("password", "secret123"))

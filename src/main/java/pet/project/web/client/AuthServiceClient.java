@@ -5,7 +5,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
-import pet.project.auth.dto.UserCreateDto;
+import pet.project.web.dto.UserRegistrationForm;
 
 import java.util.Map;
 
@@ -17,7 +17,7 @@ public class AuthServiceClient {
         this.client = RestClient.builder().baseUrl(baseUrl).build();
     }
 
-    public AuthApiResult register(UserCreateDto dto) {
+    public AuthApiResult register(UserRegistrationForm dto) {
         Map<String, Object> body = Map.of(
                 "firstname", dto.getFirstname(),
                 "lastname", dto.getLastname(),
