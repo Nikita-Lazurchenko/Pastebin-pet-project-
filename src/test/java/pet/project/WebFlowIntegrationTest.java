@@ -3,23 +3,38 @@ package pet.project;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import pet.project.auth.dto.UserCreateDto;
 import pet.project.notification.EmailSender;
+import pet.project.web.client.AuthApiResult;
+import pet.project.web.client.AuthServiceClient;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,12 +42,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -47,285 +63,207 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureMockMvc
 class WebFlowIntegrationTest {
-
+    private static final AtomicLong NEXT_AUTHOR_ID = new AtomicLong(100_000);
     private static final Pattern TOKEN_PATTERN = Pattern.compile("/2fa/([A-Za-z0-9_-]+)");
 
     @Autowired
     private MockMvc mockMvc;
-
     @Autowired
     private StringRedisTemplate redis;
-
     @Autowired
     private JdbcTemplate jdbcTemplate;
-
     @MockitoBean
     private EmailSender emailSender;
+    @MockitoBean
+    private AuthServiceClient authServiceClient;
 
-    private final List<String> redisKeysToClean = new ArrayList<>();
-    private final List<String> usernamesToClean = new ArrayList<>();
-    private final List<String> filesToClean = new ArrayList<>();
+    private final List<String> redisKeys = new ArrayList<>();
+    private final List<Long> authorIds = new ArrayList<>();
+    private final List<String> files = new ArrayList<>();
 
     @AfterEach
     void cleanTestData() {
-        if (!redisKeysToClean.isEmpty()) {
-            redis.delete(redisKeysToClean);
+        if (!redisKeys.isEmpty()) redis.delete(redisKeys);
+        for (Long id : authorIds) jdbcTemplate.update("DELETE FROM pastebin.pastes WHERE author_id = ?", id);
+        for (String hash : files) {
+            try { Files.deleteIfExists(Path.of("build", "test-storage", hash + ".txt")); }
+            catch (IOException ignored) { }
         }
-        for (String username : usernamesToClean) {
-            jdbcTemplate.update("DELETE FROM pastebin.pastes WHERE author_id IN (SELECT id FROM pastebin.users WHERE username = ?)", username);
-            jdbcTemplate.update("DELETE FROM pastebin.users WHERE username = ?", username);
-        }
-        redisKeysToClean.clear();
-        usernamesToClean.clear();
-        for (String hash : filesToClean) {
-            try {
-                Files.deleteIfExists(Path.of("build", "test-storage", hash + ".txt"));
-            } catch (IOException ignored) {
-                // build/ — временный каталог, он игнорируется Git.
-            }
-        }
-        filesToClean.clear();
+        redisKeys.clear(); authorIds.clear(); files.clear();
     }
 
     @Test
-    @DisplayName("Публичные страницы входа, регистрации и кастомная OTT-страница рендерятся")
+    @DisplayName("Страницы входа, регистрации, восстановления и сброса пароля доступны без аутентификации")
     void publicPagesRender() throws Exception {
-        mockMvc.perform(get("/login"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("login"));
-
-        mockMvc.perform(get("/registration"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("registration"));
-
-        mockMvc.perform(get("/login/forgot-password"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("forgot-password"));
-
-        mockMvc.perform(get("/login/ott").param("sent", "true"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("ott-login"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Если аккаунт с таким username существует")));
-
-        mockMvc.perform(get("/login/ott").param("token", "test-token"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("ott-login"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"ottTokenForm\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"test-token\"")));
+        mockMvc.perform(get("/login")).andExpect(status().isOk()).andExpect(view().name("login"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("/oauth2/authorization/pastebin")));
+        mockMvc.perform(get("/registration")).andExpect(status().isOk()).andExpect(view().name("registration"));
+        mockMvc.perform(get("/forgot-password")).andExpect(status().isOk()).andExpect(view().name("forgot-password"));
+        mockMvc.perform(get("/reset-password").param("token", "abc"))
+                .andExpect(status().isOk()).andExpect(view().name("reset-password"));
     }
 
     @Test
-    @DisplayName("Регистрация валидирует поля и не падает на дубликате username")
+    @DisplayName("Регистрация валидирует поля локально и проксирует ошибки auth-service")
     void registrationValidationAndDuplicate() throws Exception {
         mockMvc.perform(post("/registration").with(csrf())
-                        .param("firstname", "")
-                        .param("lastname", "")
-                        .param("username", "x")
-                        .param("email", "wrong")
-                        .param("password", "123"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("registration"))
-                .andExpect(model().attributeHasFieldErrors("user", "firstname", "lastname", "username", "email", "password"));
+                        .param("firstname", "").param("lastname", "").param("username", "x")
+                        .param("email", "wrong").param("password", "123"))
+                .andExpect(status().isOk()).andExpect(view().name("registration"))
+                .andExpect(model().attributeHasFieldErrors("user", "firstname", "lastname", "email", "password"));
 
-        String username = unique("user");
-        String email = username + "@example.com";
-        register(username, email, "secret123");
-
+        when(authServiceClient.register(any(UserCreateDto.class))).thenReturn(new AuthApiResult(201, "{\"id\":1}"));
         mockMvc.perform(post("/registration").with(csrf())
-                        .param("firstname", "Second")
-                        .param("lastname", "User")
-                        .param("username", username)
-                        .param("email", "another-" + email)
-                        .param("password", "secret123"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("registration"))
+                        .param("firstname", "Test").param("lastname", "User").param("username", "alice")
+                        .param("email", "alice@example.com").param("password", "secret123"))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?registered=true"));
+
+        when(authServiceClient.register(argThat(dto -> dto != null && "alice".equals(dto.getUsername()))))
+                .thenReturn(new AuthApiResult(400, "{\"field\":\"username\",\"message\":\"Этот username уже занят\"}"));
+        mockMvc.perform(post("/registration").with(csrf())
+                        .param("firstname", "Test").param("lastname", "User").param("username", "alice")
+                        .param("email", "alice2@example.com").param("password", "secret123"))
+                .andExpect(status().isOk()).andExpect(view().name("registration"))
                 .andExpect(model().attributeHasFieldErrors("user", "username"));
     }
 
     @Test
-    @DisplayName("Публичная паста создаётся без текста в URL, открывается и считает просмотр")
+    @DisplayName("Публичная паста создаётся под OIDC-пользователем, открывается без текста в URL и считает просмотр")
     void publicPasteFlow() throws Exception {
-        String username = unique("author");
-        MockHttpSession session = registerAndLogin(username, username + "@example.com", "secret123");
+        OidcTestUser author = new OidcTestUser(nextId(), unique("author"));
+        MockHttpSession session = author.session();
 
         MvcResult created = createPaste(session, "Public review paste", "hello public paste", "Code", "#java #spring", "1 Day", "Public");
-        String location = created.getResponse().getRedirectedUrl();
-        assertNotNull(location);
-        assertFalse(location.contains("?text="), "Текст пасты не должен попадать в URL");
-        String hash = location.substring(1);
-        redisKeysToClean.add("views:" + hash);
-        filesToClean.add(hash);
+        String hash = locationHash(created);
+        redisKeys.add("views:" + hash); files.add(hash);
 
-        mockMvc.perform(get(location).session(session))
-                .andExpect(status().isOk())
-                .andExpect(view().name("show-paste"))
+        mockMvc.perform(get("/" + hash).session(session))
+                .andExpect(status().isOk()).andExpect(view().name("show-paste"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Public review paste")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("hello public paste")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("1 views")));
-
-        mockMvc.perform(get("/" + unique("missing")).session(session))
-                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/" + unique("missing")).session(session)).andExpect(status().isNotFound());
     }
 
     @Test
-    @DisplayName("Приватная паста доступна владельцу, но не другому пользователю, и не накручивает ему просмотры")
+    @DisplayName("Приватная паста доступна владельцу, но не другому OIDC-пользователю")
     void privatePasteOnlyForOwner() throws Exception {
-        String ownerName = unique("owner");
-        MockHttpSession ownerSession = registerAndLogin(ownerName, ownerName + "@example.com", "secret123");
-        String hash = locationHash(createPaste(ownerSession, "Private review paste", "only owner text", "Code", "#private", "1 Day", "Private"));
-        redisKeysToClean.add("views:" + hash);
-        filesToClean.add(hash);
+        OidcTestUser owner = new OidcTestUser(nextId(), unique("owner"));
+        String hash = locationHash(createPaste(owner.session(), "Private review paste", "only owner text", "Code", "#private", "1 Day", "Private"));
+        redisKeys.add("views:" + hash); files.add(hash);
 
-        mockMvc.perform(get("/" + hash).session(ownerSession))
-                .andExpect(status().isOk())
-                .andExpect(view().name("show-paste"))
+        mockMvc.perform(get("/" + hash).session(owner.session()))
+                .andExpect(status().isOk()).andExpect(view().name("show-paste"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("only owner text")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("1 views")));
 
-        String viewerName = unique("viewer");
-        MockHttpSession viewerSession = registerAndLogin(viewerName, viewerName + "@example.com", "secret123");
+        OidcTestUser viewer = new OidcTestUser(nextId(), unique("viewer"));
         redis.delete("views:" + hash);
-
-        mockMvc.perform(get("/" + hash).session(viewerSession))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/" + hash + "/private-paste"));
-        assertEquals(null, redisViewCounter(hash), "Чужой пользователь не должен увеличивать просмотры приватной пасты");
+        mockMvc.perform(get("/" + hash).session(viewer.session()))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/" + hash + "/private-paste"));
+        assertEquals(null, redis.opsForValue().get("views:" + hash));
     }
 
     @Test
-    @DisplayName("UNLISTED-паста подтверждается письмом на email текущего пользователя, токен одноразовый")
-    void unlistedPasteTwoFactorUsesCurrentUserEmail() throws Exception {
+    @DisplayName("UNLISTED-паста отправляет ссылку на email из OIDC claims, токен одноразовый")
+    void unlistedPasteTwoFactorUsesOidcEmail() throws Exception {
         when(emailSender.sendPasteAccessEmail(anyString(), anyString())).thenReturn(true);
-        String username = unique("unlisted");
-        String email = username + "@example.com";
-        MockHttpSession session = registerAndLogin(username, email, "secret123");
+        OidcTestUser user = new OidcTestUser(nextId(), unique("unlisted"));
+        String hash = locationHash(createPaste(user.session(), "Unlisted review paste", "unlisted secret text", "Document", "#secret", "1 Hour", "Unlisted"));
+        redisKeys.add("views:" + hash); files.add(hash);
 
-        MvcResult created = createPaste(session, "Unlisted review paste", "unlisted secret text", "Document", "#secret", "1 Hour", "Unlisted");
-        String hash = locationHash(created);
-        redisKeysToClean.add("views:" + hash);
-        filesToClean.add(hash);
+        mockMvc.perform(get("/" + hash).session(user.session()))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/" + hash + "/two-factor-sent"));
 
-        mockMvc.perform(get("/" + hash).session(session))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/" + hash + "/two-factor-sent"));
-
-        org.mockito.ArgumentCaptor<String> linkCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(emailSender).sendPasteAccessEmail(eq(email), linkCaptor.capture());
+        ArgumentCaptor<String> linkCaptor = ArgumentCaptor.forClass(String.class);
+        verify(emailSender).sendPasteAccessEmail(eq(user.email), linkCaptor.capture());
         Matcher matcher = TOKEN_PATTERN.matcher(linkCaptor.getValue());
-        assertTrue(matcher.find(), "В письме должна быть ссылка с токеном");
+        assertTrue(matcher.find());
         String token = matcher.group(1);
+        assertEquals(null, redis.opsForValue().get("views:" + hash));
 
-        assertEquals(null, redisViewCounter(hash), "До подтверждения 2FA просмотр не учитывается");
-        mockMvc.perform(get("/" + hash + "/two-factor-sent").session(session))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("на email вашей учётной записи")));
-
-        mockMvc.perform(get("/" + hash + "/2fa/" + token).session(session))
-                .andExpect(status().isOk())
-                .andExpect(view().name("show-paste"))
+        mockMvc.perform(get("/" + hash + "/2fa/" + token).session(user.session()))
+                .andExpect(status().isOk()).andExpect(view().name("show-paste"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("unlisted secret text")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("1 views")));
-
-        mockMvc.perform(get("/" + hash + "/2fa/" + token).session(session))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/" + hash + "/2fa/wrong-two-factor-hash"));
+        mockMvc.perform(get("/" + hash + "/2fa/" + token).session(user.session()))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/" + hash + "/2fa/wrong-two-factor-hash"));
     }
 
     @Test
-    @DisplayName("Восстановление пароля: письмо ведёт на кастомную страницу, пароль меняется только при совпадении подтверждения")
-    void passwordRecoveryFlow() throws Exception {
-        when(emailSender.sendPasswordResetEmail(anyString(), anyString())).thenReturn(true);
-        String username = unique("reset");
-        String email = username + "@example.com";
-        register(username, email, "oldpass123");
+    @DisplayName("BFF проксирует запрос сброса пароля и проверяет подтверждение нового пароля")
+    void passwordResetProxyFlow() throws Exception {
+        when(authServiceClient.forgotPassword("alice")).thenReturn(new AuthApiResult(202, "{}"));
+        mockMvc.perform(post("/forgot-password").with(csrf()).param("identifier", "alice"))
+                .andExpect(status().isOk()).andExpect(view().name("forgot-password"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Если аккаунт существует")));
+        verify(authServiceClient).forgotPassword("alice");
 
-        mockMvc.perform(post("/ott/generate").with(csrf()).param("username", username))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/login/ott?sent=true"));
+        mockMvc.perform(post("/reset-password").with(csrf()).param("token", "tok")
+                        .param("password", "newpass123").param("confirmPassword", "different123"))
+                .andExpect(status().isOk()).andExpect(view().name("reset-password"))
+                .andExpect(model().attributeExists("error"));
 
-        org.mockito.ArgumentCaptor<String> linkCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(emailSender).sendPasswordResetEmail(eq(email), linkCaptor.capture());
-        Matcher tokenMatcher = Pattern.compile("token=([^&\\s]+)").matcher(linkCaptor.getValue());
-        assertTrue(tokenMatcher.find(), "В письме должна быть ссылка с OTT-токеном");
-        String token = tokenMatcher.group(1);
+        when(authServiceClient.resetPassword("tok", "newpass123")).thenReturn(new AuthApiResult(204, null));
+        mockMvc.perform(post("/reset-password").with(csrf()).param("token", "tok")
+                        .param("password", "newpass123").param("confirmPassword", "newpass123"))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?passwordReset=true"));
+        verify(authServiceClient).resetPassword("tok", "newpass123");
+    }
 
-        mockMvc.perform(get("/login/ott").param("token", token))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"ottTokenForm\"")));
-
-        MvcResult loginResult = mockMvc.perform(post("/login/ott").with(csrf()).param("token", token))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/login/change-password"))
-                .andReturn();
-        MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
-        assertNotNull(session);
-
-        mockMvc.perform(get("/login/change-password").session(session))
-                .andExpect(status().isOk())
-                .andExpect(view().name("change-password"));
-
-        mockMvc.perform(post("/login/change-password").with(csrf()).session(session)
-                        .param("password", "newpass123")
-                        .param("confirmPassword", "different123"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("change-password"))
-                .andExpect(model().attributeHasFieldErrors("user", "confirmPassword"));
-
-        mockMvc.perform(post("/login/change-password").with(csrf()).session(session)
-                        .param("password", "newpass123")
-                        .param("confirmPassword", "newpass123"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/login"));
+    private long nextId() {
+        long id = NEXT_AUTHOR_ID.incrementAndGet();
+        authorIds.add(id);
+        return id;
     }
 
     private String unique(String prefix) {
         return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
-    private void register(String username, String email, String password) throws Exception {
-        usernamesToClean.add(username);
-        mockMvc.perform(post("/registration").with(csrf())
-                        .param("firstname", "Test")
-                        .param("lastname", "User")
-                        .param("username", username)
-                        .param("email", email)
-                        .param("password", password))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/login"));
-    }
-
-    private MockHttpSession registerAndLogin(String username, String email, String password) throws Exception {
-        register(username, email, password);
-        MvcResult result = mockMvc.perform(formLogin().user(username).password(password))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/"))
-                .andReturn();
-        MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
-        assertNotNull(session, "После входа должна быть создана сессия");
-        return session;
-    }
-
     private MvcResult createPaste(MockHttpSession session, String title, String text, String category,
                                   String tags, String expiration, String access) throws Exception {
         return mockMvc.perform(post("/").with(csrf()).session(session)
-                        .param("title", title)
-                        .param("paste", text)
-                        .param("category", category)
-                        .param("tag", tags)
-                        .param("expiration", expiration)
-                        .param("access", access))
-                .andExpect(status().is3xxRedirection())
-                .andReturn();
+                        .param("title", title).param("paste", text).param("category", category)
+                        .param("tag", tags).param("expiration", expiration).param("access", access))
+                .andExpect(status().is3xxRedirection()).andReturn();
     }
 
     private String locationHash(MvcResult result) {
         String location = result.getResponse().getRedirectedUrl();
         assertNotNull(location);
-        assertFalse(location.contains("?text="), "Текст пасты не должен попадать в URL");
+        assertFalse(location.contains("?text="));
         return location.substring(1);
     }
 
-    private String redisViewCounter(String hash) {
-        return redis.opsForValue().get("views:" + hash);
+    private final class OidcTestUser {
+        private final long id;
+        private final String username;
+        private final String email;
+
+        private OidcTestUser(long id, String username) {
+            this.id = id;
+            this.username = username;
+            this.email = username + "@example.com";
+        }
+
+        MockHttpSession session() {
+            Map<String, Object> claims = new HashMap<>();
+            claims.put("iss", "http://localhost:9000");
+            claims.put("sub", username);
+            claims.put("aud", List.of("pastebin-web"));
+            claims.put("uid", id);
+            claims.put("preferred_username", username);
+            claims.put("email", email);
+            claims.put("roles", List.of("USER"));
+            OidcIdToken token = new OidcIdToken("mock-id-token-" + id,
+                    Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600), claims);
+            OidcUser oidcUser = new DefaultOidcUser(List.of(new OidcUserAuthority(token)), token);
+            OAuth2AuthenticationToken authentication = new OAuth2AuthenticationToken(
+                    oidcUser, List.of(new SimpleGrantedAuthority("ROLE_USER")), "pastebin");
+            MockHttpSession session = new MockHttpSession();
+            session.setAttribute("SPRING_SECURITY_CONTEXT", new SecurityContextImpl(authentication));
+            return session;
+        }
     }
 }

@@ -15,11 +15,6 @@ public class RabbitEmailSender implements EmailSender {
     private final RabbitTemplate rabbitTemplate;
 
     @Override
-    public boolean sendPasswordResetEmail(String toEmail, String resetLink) {
-        return publish(EmailRequestedEvent.create(EmailType.PASSWORD_RESET, toEmail, resetLink));
-    }
-
-    @Override
     public boolean sendPasteAccessEmail(String toEmail, String confirmationLink) {
         return publish(EmailRequestedEvent.create(EmailType.PASTE_ACCESS, toEmail, confirmationLink));
     }
