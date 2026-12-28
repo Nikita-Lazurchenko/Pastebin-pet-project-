@@ -79,6 +79,7 @@ public class AuthorizationServerConfig {
         http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/auth/register", "/api/auth/password/**", "/login", "/error").permitAll()
                         .anyRequest().authenticated())
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/auth/**"))
                 .formLogin(Customizer.withDefaults());
         return http.build();
     }
