@@ -14,8 +14,16 @@ import java.util.concurrent.ConcurrentHashMap;
  * Для production заменить на JdbcOAuth2AuthorizationService с удалением по principal_name.
  */
 public class RevokingInMemoryAuthorizationService implements OAuth2AuthorizationService {
-    private final InMemoryOAuth2AuthorizationService delegate = new InMemoryOAuth2AuthorizationService();
+    private final InMemoryOAuth2AuthorizationService delegate;
     private final ConcurrentHashMap<String, Set<String>> idsByPrincipal = new ConcurrentHashMap<>();
+
+    public RevokingInMemoryAuthorizationService() {
+        this(new InMemoryOAuth2AuthorizationService());
+    }
+
+    RevokingInMemoryAuthorizationService(InMemoryOAuth2AuthorizationService delegate) {
+        this.delegate = delegate;
+    }
 
     @Override
     public void save(OAuth2Authorization authorization) {

@@ -5,8 +5,8 @@ spring:
   application:
     name: auth-service
   datasource:
-    url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/postgres}
-    username: ${AUTH_DB_USERNAME:${DB_USERNAME:postgres}}
+    url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/pastebin_auth}
+    username: ${AUTH_DB_USERNAME:auth_service}
     password: ${AUTH_DB_PASSWORD:${DB_PASSWORD:}}
   sql:
     init:
