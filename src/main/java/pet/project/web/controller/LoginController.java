@@ -4,102 +4,75 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.StringUtils;
-import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import pet.project.auth.dto.ChangeUserPasswordDto;
-import pet.project.auth.dto.UserCreateDto;
-import pet.project.auth.exception.UserUpdatePasswordException;
-import pet.project.auth.service.UserService;
+import pet.project.web.client.AuthApiResult;
+import pet.project.web.client.AuthServiceClient;
 
 import java.nio.charset.StandardCharsets;
-import java.security.Principal;
 
 @Controller
 @RequiredArgsConstructor
 public class LoginController {
-    private final UserService userService;
+    private final AuthServiceClient authServiceClient;
 
     @GetMapping("/login")
-    public String login(Model model){
-        model.addAttribute("user", new UserCreateDto());
+    public String login() {
         return "login";
     }
 
-    @GetMapping("/login/forgot-password")
+    @GetMapping("/forgot-password")
     public String forgotPasswordPage() {
         return "forgot-password";
     }
 
-    @GetMapping("/login/ott")
-    public String ottLoginPage(@RequestParam(value = "sent", required = false) String sent,
-                               @RequestParam(value = "error", required = false) String error,
-                               @RequestParam(value = "token", required = false) String token,
-                               Model model) {
+    @PostMapping("/forgot-password")
+    public String forgotPassword(@RequestParam("identifier") String identifier, Model model) {
+        if (StringUtils.hasText(identifier)) {
+            authServiceClient.forgotPassword(identifier.trim());
+        }
+        model.addAttribute("message",
+                "Если аккаунт существует, на его email будет отправлена ссылка для сброса пароля");
+        return "forgot-password";
+    }
+
+    @GetMapping("/reset-password")
+    public String resetPasswordPage(@RequestParam(value = "token", required = false) String token, Model model) {
+        model.addAttribute("token", token);
+        return "reset-password";
+    }
+
+    @PostMapping("/reset-password")
+    public String resetPassword(@RequestParam("token") String token,
+                                @RequestParam("password") String password,
+                                @RequestParam("confirmPassword") String confirmPassword,
+                                Model model) {
+        String error = validatePassword(password, confirmPassword);
         if (error != null) {
-            model.addAttribute("message", "Не удалось отправить письмо. Проверьте настройки почты или попробуйте позже.");
-        }
-        if (sent != null) {
-            model.addAttribute("message", "Если аккаунт с таким username существует, на его email отправлена ссылка для восстановления пароля.");
-        }
-        if (StringUtils.hasText(token)) {
             model.addAttribute("token", token);
+            model.addAttribute("error", error);
+            return "reset-password";
         }
-        return "ott-login";
+        AuthApiResult result = authServiceClient.resetPassword(token, password);
+        if (result.status() == 204) {
+            return "redirect:/login?passwordReset=true";
+        }
+        model.addAttribute("token", token);
+        model.addAttribute("error", "Ссылка недействительна или истекла. Запросите новую.");
+        return "reset-password";
     }
 
-    @GetMapping("/login/change-password")
-    public String changePasswordPage(Model model){
-        model.addAttribute("user", new ChangeUserPasswordDto());
-        return "change-password";
-    }
-
-    @PostMapping("/login/change-password")
-    public String changePassword(@ModelAttribute("user") ChangeUserPasswordDto changeUserPasswordDto,
-                                 BindingResult bindingResult,
-                                 Principal principal){
-        validateNewPassword(changeUserPasswordDto, bindingResult);
-        if (bindingResult.hasErrors()) {
-            changeUserPasswordDto.setPassword(null);
-            changeUserPasswordDto.setConfirmPassword(null);
-            return "change-password";
+    private String validatePassword(String password, String confirmPassword) {
+        if (!StringUtils.hasText(password) || password.length() < 6) {
+            return "Пароль должен содержать минимум 6 символов";
         }
-
-        changeUserPasswordDto.setUsername(principal.getName());
-
-        String username = changeUserPasswordDto.getUsername();
-        String newPassword = changeUserPasswordDto.getPassword();
-
-        try {
-            userService.updateUserPassword(username, newPassword);
-        } catch (UserUpdatePasswordException e) {
-            bindingResult.reject("password.update.failed", "Не удалось обновить пароль. Попробуйте ещё раз.");
-            changeUserPasswordDto.setPassword(null);
-            changeUserPasswordDto.setConfirmPassword(null);
-            return "change-password";
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            return "Пароль слишком длинный (не более 72 байт)";
         }
-
-        return "redirect:/login";
-    }
-
-    private void validateNewPassword(ChangeUserPasswordDto dto, BindingResult bindingResult) {
-        String password = dto.getPassword();
-        String confirmation = dto.getConfirmPassword();
-
-        if (!StringUtils.hasText(password)) {
-            bindingResult.rejectValue("password", "NotBlank", "Введите новый пароль");
-        } else if (password.length() < 6) {
-            bindingResult.rejectValue("password", "Size", "Минимум 6 символов");
-        } else if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            bindingResult.rejectValue("password", "Size", "Пароль слишком длинный (не более 72 байт)");
+        if (!password.equals(confirmPassword)) {
+            return "Пароли не совпадают";
         }
-
-        if (!StringUtils.hasText(confirmation)) {
-            bindingResult.rejectValue("confirmPassword", "NotBlank", "Подтвердите пароль");
-        } else if (password != null && !password.equals(confirmation)) {
-            bindingResult.rejectValue("confirmPassword", "PasswordMismatch", "Пароли не совпадают");
-        }
+        return null;
     }
 }

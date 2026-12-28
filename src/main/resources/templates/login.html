@@ -1,38 +1,22 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>Sign In</title>
+    <title>Вход</title>
     <link rel="stylesheet" type="text/css" th:href="@{/css/registration.css}">
 </head>
 <body>
 <div class="container">
     <div class="auth-card">
-        <h2 class="section-title">Sign In</h2>
-        <form th:action="@{/login}" method="post" th:object="${user}">
-            <div class="settings-grid">
-                <div class="setting-item">
-                    <label for="username">Username</label>
-                    <input type="text" id="username" placeholder="1van_333" required th:field="*{username}">
-                    <span class="error-msg" id="usernameError"></span>
-                </div>
-                <div class="setting-item">
-                    <label for="password">Password</label>
-                    <input type="password" id="password" name="password" placeholder="••••••••" th:field="*{password}" required>
-                    <p class="auth-footer" style="text-align: right; margin-top: 5px;">
-                        <a href="/login/forgot-password" style="font-size: 0.8rem;">Forgot password?</a>
-                    </p>
-                    <span class="error-msg" id="passwordError" style="color: #ff4d4d; font-size: 0.75rem; margin-top: 4px; display: block;"></span>
-                </div>
-            </div>
-
-            <div class="submit-section">
-                <button type="submit" class="btn-publish">Login</button>
-                <p class="auth-footer">New here? <a th:href="@{/registration}">Create an account</a></p>
-            </div>
-        </form>
+        <h2 class="section-title">Вход в Pastebin</h2>
+        <p class="auth-footer" th:if="${param.registered}">Регистрация завершена. Теперь войдите.</p>
+        <p class="auth-footer" th:if="${param.passwordReset}">Пароль изменён. Войдите с новым паролем.</p>
+        <div class="submit-section">
+            <a th:href="@{/oauth2/authorization/pastebin}" class="btn-publish" style="display:inline-block;text-align:center;text-decoration:none;">Войти через Pastebin ID</a>
+            <p class="auth-footer"><a th:href="@{/forgot-password}">Забыли пароль?</a></p>
+            <p class="auth-footer">Нет аккаунта? <a th:href="@{/registration}">Зарегистрироваться</a></p>
+        </div>
     </div>
 </div>
 </body>
-<script th:src="@{/js/validation.js}"></script>
 </html>

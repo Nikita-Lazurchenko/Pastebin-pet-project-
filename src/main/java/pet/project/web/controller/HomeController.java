@@ -3,18 +3,19 @@ package pet.project.web.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.ui.Model;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
-import pet.project.auth.domain.User;
 import pet.project.paste.domain.*;
 import pet.project.shared.domain.DisplayEnum;
 import pet.project.paste.dto.PasteCreateDto;
 import pet.project.paste.dto.PasteViewDto;
 import pet.project.paste.service.PasteService;
 import pet.project.paste.service.PasteTwoFactorAuthenticationService;
-import pet.project.auth.service.UserService;
+import pet.project.web.security.CurrentUserService;
 
 import java.security.Principal;
 import java.util.List;
@@ -30,16 +31,16 @@ public class HomeController{
     private static final int MAX_TAG_LENGTH = 50;
     private static final int MAX_TAGS = 20;
 
-    private final UserService userService;
+    private final CurrentUserService currentUserService;
     private final PasteService pasteService;
     private final PasteTwoFactorAuthenticationService pasteTwoFactorAuthenticationService;
 
     @GetMapping("/")
     public String home(Model model, Principal principal) {
-        User user = currentUser(principal);
+        OidcUser user = currentUser(principal);
         model.addAttribute("pasteCreation", new PasteCreateDto());
         addReferenceData(model);
-        addPasteLists(model, user.getId());
+        addPasteLists(model, currentUserService.id(user));
         return "home";
     }
 
@@ -48,16 +49,17 @@ public class HomeController{
                             BindingResult bindingResult,
                             Model model,
                             Principal principal) {
-        User user = currentUser(principal);
+        OidcUser user = currentUser(principal);
         validatePaste(pasteCreateDto, bindingResult);
 
         if (bindingResult.hasErrors()) {
             addReferenceData(model);
-            addPasteLists(model, user.getId());
+            addPasteLists(model, currentUserService.id(user));
             return "home";
         }
 
-        Paste paste = pasteService.save(pasteCreateDto, user.getId(), user.getUsername());
+        Paste paste = pasteService.save(pasteCreateDto,
+                currentUserService.id(user), currentUserService.username(user));
         return "redirect:/" + paste.getPasteHash();
     }
 
@@ -65,20 +67,20 @@ public class HomeController{
     public String showPaste(@PathVariable("hash") String hash,
                             Principal principal,
                             Model model){
-        User user = currentUser(principal);
+        OidcUser user = currentUser(principal);
         PasteViewDto pasteViewDto = pasteService.findByHash(hash);
         Access access = parseAccess(pasteViewDto.getAccess());
 
         if (access == Access.UNLISTED) {
             // Ссылка подтверждения привязана к email текущего пользователя.
-            if (!pasteTwoFactorAuthenticationService.sendLinkToEmail(hash, user.getEmail())) {
+            if (!pasteTwoFactorAuthenticationService.sendLinkToEmail(hash, currentUserService.email(user))) {
                 return "redirect:/" + hash + "/two-factor-sent?error=true";
             }
             return "redirect:/" + hash + "/two-factor-sent";
         }
 
         if (access == Access.PRIVATE) {
-            if (!user.getId().equals(pasteViewDto.getUserId())) {
+            if (!currentUserService.id(user).equals(pasteViewDto.getUserId())) {
                 return "redirect:/" + hash + "/private-paste";
             }
             addPasteToModel(model, user, pasteViewDto);
@@ -109,16 +111,16 @@ public class HomeController{
                             @PathVariable("two_factor_hash") String twoFactorHash,
                             Principal principal,
                             Model model){
-        User user = currentUser(principal);
+        OidcUser user = currentUser(principal);
 
         if (!pasteTwoFactorAuthenticationService
-                .checkHashTwoFactorAuthentication(hash, twoFactorHash, user.getEmail())) {
+                .checkHashTwoFactorAuthentication(hash, twoFactorHash, currentUserService.email(user))) {
             return "redirect:/" + hash + "/2fa/wrong-two-factor-hash";
         }
 
         PasteViewDto pasteViewDto = pasteService.findByHash(hash);
         Access access = parseAccess(pasteViewDto.getAccess());
-        if (access == Access.PRIVATE && !user.getId().equals(pasteViewDto.getUserId())) {
+        if (access == Access.PRIVATE && !currentUserService.id(user).equals(pasteViewDto.getUserId())) {
             return "redirect:/" + hash + "/private-paste";
         }
 
@@ -137,8 +139,8 @@ public class HomeController{
         // Метод ничего не возвращает и просто гасит запрос браузера.
     }
 
-    private User currentUser(Principal principal) {
-        return userService.findByUsername(principal.getName());
+    private OidcUser currentUser(Principal principal) {
+        return (OidcUser) ((Authentication) principal).getPrincipal();
     }
 
     private void addReferenceData(Model model) {
@@ -147,7 +149,7 @@ public class HomeController{
         model.addAttribute("access", DisplayEnum.getDisplayNames(Access.class));
     }
 
-    private void addPasteToModel(Model model, User user, PasteViewDto pasteViewDto) {
+    private void addPasteToModel(Model model, OidcUser user, PasteViewDto pasteViewDto) {
         // Просмотр учитывается только после успешной проверки доступа.
         pasteService.registerView(pasteViewDto);
 
@@ -158,7 +160,7 @@ public class HomeController{
         model.addAttribute("category", pasteViewDto.getCategory());
         model.addAttribute("tags", pasteViewDto.getTag());
         model.addAttribute("expiration", pasteViewDto.getExpiration());
-        addPasteLists(model, user.getId());
+        addPasteLists(model, currentUserService.id(user));
     }
 
     private void addPasteLists(Model model, Long userId) {
